@@ -75,11 +75,11 @@ opam exec --switch=stl-dth-ocaml -- dune exec --root src/ocaml dth-solve-tableba
 ```
 
 Build all papers
-from `docs/paper/`; the five included figure files are committed:
+from `docs/paper/`; the nine included figure files are committed:
 
 ```sh
 cd docs/paper
-tectonic dth_exact_solution.tex
+tectonic dth.tex
 tectonic stl.tex
 tectonic pm_hal.tex
 ```
@@ -173,9 +173,8 @@ Translated Hal is the selected production opponent; the other studies and
 failed gates are summarized in [HAL.md](docs/HAL.md).
 
 Paper source claims have been preserved for owner review. In
-`docs/paper/dth_exact_solution.tex`, the 8.01-second complete-build timing and
+`docs/paper/dth.tex`, the 8.01-second complete-build timing and
 "Python with a C kernel" statement describe an older implementation. The
 following shortcut description also needs checking against the current numba
-DTH sweep. `docs/paper/pm_hal.tex` still says PM plays local pure-DTH games,
-although that provider is now retired. Its historical record path is pinned
-to `938fb25`. No mathematical or timing claim was revised during relocation.
+DTH sweep. `docs/paper/pm_hal.tex` records PM Hal as retired; its confirmation record
+is `938fb25:src/arena/config/pm_hal_confirmation_v3.json`. No mathematical or timing claim was revised during relocation.

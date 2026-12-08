@@ -60,7 +60,7 @@ We retain the full matrix check after clipping a negative weight.
 
 We treat the gathered binary64 payoffs as the exact entries of the stage
 matrix. You must account for child-value error through the accumulated bound
-in `docs/paper/dth_exact_solution.tex`.
+in `docs/paper/dth.tex`.
 
 We require 60 actions, round-to-nearest binary64 arithmetic with gradual
 underflow, and compilation without fast-math. We check the rounding mode and

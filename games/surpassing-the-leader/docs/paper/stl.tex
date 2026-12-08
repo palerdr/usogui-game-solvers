@@ -9,36 +9,10 @@
 \setlength{\parskip}{4pt}
 \linespread{1.04}
 \usepackage[font=footnotesize,labelfont=bf,skip=3pt]{caption}
-\usepackage{tikz}
-\usepackage{pgfplots}
-\pgfplotsset{compat=1.18}
-\usetikzlibrary{arrows.meta}
 
 \hypersetup{colorlinks=true, linkcolor=blue, citecolor=blue, urlcolor=blue}
 \setlength{\emergencystretch}{3em}
 \allowdisplaybreaks
-
-\definecolor{figblue}{HTML}{2A6FB0}
-\definecolor{figorange}{HTML}{D1622B}
-\definecolor{figteal}{HTML}{1D9E75}
-\definecolor{figpurple}{HTML}{534AB7}
-\definecolor{figink}{HTML}{242424}
-\definecolor{figboxgray}{HTML}{A0A0A0}
-\definecolor{figlightgray}{HTML}{E8E8E8}
-\definecolor{figpaleteal}{HTML}{E8F4F0}
-\definecolor{figpalepurple}{HTML}{F1EEFB}
-
-\pgfplotsset{
-  every axis/.append style={
-    line width=0.5pt,
-    axis line style={black!70},
-    tick style={line width=0.4pt, black!60},
-    label style={font=\small},
-    tick label style={font=\footnotesize},
-    legend style={font=\footnotesize, draw=none, fill=none},
-  },
-}
-
 
 \setlength{\abovedisplayskip}{5pt}
 \setlength{\belowdisplayskip}{5pt}
@@ -115,41 +89,11 @@ have the base game's action sets for the rest of play.
 \begin{minipage}[t]{0.42\textwidth}
 \vspace{0pt}
 \centering
-\begin{tikzpicture}[x=1cm,y=1cm,every node/.style={font=\footnotesize}]
-\draw[-{Stealth},figink] (0.25,0)--(6.9,0);
-\fill[figpaleteal] (4.1,-0.18) rectangle (5.6,0.18);
-\draw[figteal,thick] (4.1,0)--(5.6,0);
-\foreach \x/\label in {0.5/{8:12},4.1/{8:59},5.6/{9:00}} {
-  \draw (\x,-0.12)--(\x,0.12);
-  \node[anchor=south] at (\x,0.2) {\label};
-}
-\node[anchor=north,align=center] at (0.8,-0.25) {opening\\$\tau=720$};
-\node[anchor=north,align=center,text=figteal!70!black] at (4.4,-0.25) {Baku may drop at 61\\$3540\le\tau\le3600$};
-\node[anchor=south,align=center,text=figpurple] at (6.35,0.6) {DTH\\tail};
-\end{tikzpicture}
-\figcap{Baku can drop at 61 in the leap window. After 9:00, both players use seconds 1 to 60. The timeline is schematic.}
-\vspace{12pt}
-\begin{tikzpicture}
-\begin{axis}[
- width=0.94\linewidth,height=4.4cm,xbar,
- xmin=0,xmax=5.1,ytick={1,2,3},
- yticklabels={After revival,Baku drops,Hal drops},
- y dir=normal,bar width=10pt,
- xlabel={reachable classes (billions)},
- xtick={0,1,2,3,4},axis lines=left,
- enlarge y limits=0.35,nodes near coords,
- nodes near coords align={horizontal},
- nodes near coords style={font=\footnotesize,anchor=west,xshift=3pt},
- point meta=explicit symbolic,
-]
-\addplot[fill=figblue!65,draw=none] coordinates {
- (1.084020312,1) [1.084]
- (4.188677815,2) [4.189]
- (4.180634990,3) [4.181]
-};
-\end{axis}
-\end{tikzpicture}
-\figcap{We count each reachable quotient state once. The revival group contains Baku's turns after he survives an injection.}
+\includegraphics[width=0.85\linewidth]{figures/stl_leap_minute.pdf}
+\figcap{Hal drops first at 8:12. The minute 8:59 has a leap second, 8:59:60. As the Dropper, Baku can drop in second 61; the Checker's last second is 60. After 9:00, both players use seconds 1 to 60.}
+\vspace{10pt}
+\includegraphics[width=0.7\linewidth]{figures/stl_leap_row.pdf}
+\figcap{The last six seconds of the stage matrix in Baku's leap window. Row 61 holds 60 copies of $F$, so Baku can force a failed check.}
 \raggedright
 \head{3. The extra second}
 We use the DTH payoff matrix $M$ [1, Section 4], with success
@@ -225,12 +169,8 @@ difference from the stored values is $3.07\times10^{-9}$.
 \begin{minipage}[t]{0.42\textwidth}
 \vspace{0pt}
 \centering
-\includegraphics[width=\linewidth]{figures/strategy_surface.pdf}
-\figcap{Hal's drop strategy at 16 reachable states, one per minute from
-8:44 to 8:59. Hal has $(s,t)=(0,180)$; Baku has $(60,120)$.
-We hold these profiles fixed and join adjacent clock slices.
-Each slice is a separate state. Hal puts $95.77\%$ on second 1
-at 8:50 and $41.31\%$ at 8:51.}
+\includegraphics[width=\linewidth]{figures/stl_hal_by_minute.pdf}
+\figcap{Hal as the Dropper at 16 reachable states, one per minute from 8:44 to 8:59. Hal has $(s,t)=(0,180)$ and Baku has $(60,120)$ at each state. The top panel shows Hal's win probability. The bottom panel shows Hal's probability of a drop in second 1 or 2.}
 \vspace{5pt}
 \raggedright
 \setlength{\parskip}{4pt}
@@ -250,10 +190,13 @@ over the base game. Hal's win probability falls from $54.49\%$ to
 $51.86\%$. A successful check and a survived injection lead to
 different clocks. The players must account for who will drop when
 the extra second arrives, so their strategies can change before
-the leap window even at fixed loads (Figure 3).
+the leap window even at fixed loads. In Figure 3, Hal's win
+probability moves between $21\%$ and $70\%$ from one minute to the next.
+When Hal trails, he drops at once with probability $77\%$ to $96\%$.
+When he leads, he drops at once with probability $41\%$.
 
 {\footnotesize\textbf{References.} [1] J. Cenawood,
-\href{dth_exact_solution.pdf}{\emph{Solving Drop the Handkerchief}},
+\href{dth.pdf}{\emph{Solving Drop the Handkerchief}},
 September 11, 2026.
 [2] NICT, \href{https://www.nict.go.jp/en/sts/jst.html}{\emph{Japan Standard Time}};
 \href{https://www.nict.go.jp/publication/NICT-News/0810/09.html}{leap-second notice},
