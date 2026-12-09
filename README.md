@@ -2,10 +2,10 @@
 
 ## What it does
 
-Solvers for three games from Toshio Sako's *Usogui*: Surpassing the Leader, Tower of Karma and
-Air Poker. Each Rust crate in `crates/` holds one solver and its certificate, ported from the
-Python reference and checked against it. `games/` holds the earlier work on each game with its
-history.
+Solvers for four games from Toshio Sako's *Usogui*: Surpassing the Leader, Tower of Karma, Air
+Poker and Hand Chopper. Each Rust crate in `crates/` holds one solver and its certificate, ported
+from the Python reference and checked against it. `games/` holds the earlier work on each game
+with its history. Hand Chopper is solved in Python alone and has no crate.
 
 | Path | Languages | Content |
 | --- | --- | --- |
@@ -13,6 +13,7 @@ history.
 | `games/surpassing-the-leader/` | Python, TypeScript, Lean, OCaml, C++, C | The referee, Hal and the game server; the browser game; the Lean proofs; the OCaml, C++ and C ports of the DTH solver; the papers |
 | `games/tower-of-karma/` | Python | The Tower of Karma reference solver |
 | `games/air-poker/` | Python | The Air Poker engine and reference solver |
+| `games/hand-chopper/` | Python | The Hand Chopper rules, solver and checker: a certified first-player win in 24 moves over 4,064 positions |
 
 Each directory in `games/` has its own README, environment and tests.
 
@@ -73,6 +74,7 @@ cargo test --workspace --release -- --ignored
 (cd games/surpassing-the-leader && uv run pytest -n 8)
 (cd games/tower-of-karma && uv run pytest)
 (cd games/air-poker && uv run python -B -m unittest discover -s src/test)
+(cd games/hand-chopper && uv run pytest)
 ```
 
 The ignored tests read large artifacts: `artifacts/dth/V.npy` from `stl-dth build`,
@@ -111,8 +113,7 @@ Dependencies: `clap`, `highs`, `memmap2`, `rayon`, `serde`, `serde_json`, `libm`
 
 ## Status
 
-All four solvers are ported and pass their parity tests. The repository is local and has not
-been pushed.
+All four Rust solvers are ported and pass their parity tests.
 
 - No full leap rebuild has run in Rust. The audit and the key re-sweeps cover it.
 - The TOK D_3 LP (about 31 million rows) has not been solved in Python or Rust.

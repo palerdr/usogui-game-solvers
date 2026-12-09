@@ -1,6 +1,6 @@
 # Hand Chopper rules
 
-**Status:** settled with the owner on 2026-11-16. No engine exists yet.
+**Status:** settled with the owner on 2026-11-16. `src/hand_chopper/game.py` implements it.
 **Source:** the rules page of *Usogui* chapter 391. The page is not in this repository; a local
 copy is `hand-chopper-rules.jpg`, which Git ignores.
 
