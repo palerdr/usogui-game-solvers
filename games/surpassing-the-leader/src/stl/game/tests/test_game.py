@@ -551,6 +551,23 @@ class TestCylinderOverflow:
             HalfRoundResult.CYLINDER_OVERFLOW_DIED,
         )
 
+    def test_cylinder_at_exactly_300_triggers(self) -> None:
+        """Cylinder reaching exactly 300 triggers injection with a 300-second dose."""
+        hal = Player(name="Hal", physicality=1.0)
+        baku = Player(name="Baku", physicality=1.0)
+        game = Game(player1=hal, player2=baku, referee=Referee(), first_dropper=hal)
+        game.seed(99)
+        game.game_clock = 720.0
+
+        baku.cylinder = 260
+        rec = game.play_half_round(drop_time=10, check_time=49)
+        assert rec.st_gained == 40
+        assert rec.result in (
+            HalfRoundResult.CYLINDER_OVERFLOW_SURVIVED,
+            HalfRoundResult.CYLINDER_OVERFLOW_DIED,
+        )
+        assert rec.death_duration == 300
+
     def test_zero_probability_survival_cannot_be_forced(self) -> None:
         hal = Player(name="Hal")
         baku = Player(name="Baku", cylinder=299)
