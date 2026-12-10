@@ -4,11 +4,10 @@
 //! A key packs (own beads, ordered transcript of announced totals) into one integer. Column a of
 //! a row announces own beads + a + 1.
 //!
-//! # File format
-//!
-//! Little-endian, no padding: the 8 bytes `TOKTABLE`, the row count n as `u64`, the 10 bead-pick
-//! probabilities as `f64`, n keys as `u64`, then n rows of 10 probabilities as `f64`.
-//! `tests/data/npz_to_table.py` writes this format from a Python `StrategyTable` `.npz`.
+//! The file format is little-endian with no padding: the 8 bytes `TOKTABLE`, the row count n as
+//! `u64`, the 10 bead-pick probabilities as `f64`, n keys as `u64`, then n rows of 10
+//! probabilities as `f64`. `tests/data/npz_to_table.py` writes it from a Python `StrategyTable`
+//! `.npz`.
 
 use std::collections::HashMap;
 use std::io::Write;

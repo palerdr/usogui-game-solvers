@@ -1,17 +1,12 @@
 """The betting street as a DAG per chip configuration, and round settlement.
 
-A betting state is ``(contribution_0, contribution_1, actor, previous check)``;
-the engine's legal actions depend on nothing else once the round's ante and the
-players' sealed BIOS at round start are fixed. Each reachable configuration
-``(round, sealed_0, sealed_1, first bettor)`` gets one DAG, built once from the
-same rules as ``legal_actions`` and checked against the engine by test. Nodes
-are stored in topological order; an action's target is a node id, or a
-negative code naming a showdown terminal ``(c0, c1)`` or a fold terminal
-``(c0, c1, folder)``.
-
-``evaluate`` computes the perfect-information value of one DAG from the
-payoffs of its terminals, and ``settle`` applies the engine's settlement
-arithmetic to one showdown or fold outcome.
+A betting state is ``(contribution_0, contribution_1, actor, previous check)``.
+Each reachable configuration ``(round, sealed_0, sealed_1, first bettor)`` gets
+one DAG built from the rules of ``legal_actions``. Nodes are in topological
+order; an action's target is a node id, or a negative code naming a showdown
+terminal ``(c0, c1)`` or a fold terminal ``(c0, c1, folder)``. ``evaluate``
+computes the perfect-information value of one DAG, and ``settle`` applies the
+engine's settlement arithmetic to one showdown or fold outcome.
 """
 
 from __future__ import annotations
@@ -19,11 +14,11 @@ from __future__ import annotations
 import numpy as np
 from numba import njit
 
-from src.engine.game import ANTES, STARTING_BIOS
-from src.sensitivity.sampler import NOJ, W0, W0C, W1, W1C
+from src.engine import ANTES, STARTING_BIOS
+from src.sensitivity import NOJ, W0, W0C, W1, W1C
 
 ROUNDS = len(ANTES)
-MAX_SEALED = 2 * (STARTING_BIOS - 1) - 2 * ANTES[0]  # 46: every BIOS one side could hold after round 1
+MAX_SEALED = 2 * (STARTING_BIOS - 1) - 2 * ANTES[0]
 CHIPS = MAX_SEALED + 1
 ANTE = np.array(ANTES, dtype=np.int64)
 
@@ -78,14 +73,13 @@ class BettingDag:
                         stack.append(nxt)
                     targets.append(nodes[nxt])
             actions[node] = targets
-        # Topological order: contributions grow or the check flag turns on.
-        rank = sorted(range(len(order)), key=lambda n: (order[n][0] + order[n][1], order[n][3]))
-        position = {old: new for new, old in enumerate(rank)}
-        self.keys = [order[old] for old in rank]
+        topological = sorted(range(len(order)), key=lambda n: (order[n][0] + order[n][1], order[n][3]))
+        position = {old: new for new, old in enumerate(topological)}
+        self.keys = [order[old] for old in topological]
         self.actor = np.array([k[2] for k in self.keys], dtype=np.int64)
         starts = [0]
         flat = []
-        for old in rank:
+        for old in topological:
             for t in actions[old]:
                 flat.append(position[t] if t >= 0 else t)
             starts.append(len(flat))

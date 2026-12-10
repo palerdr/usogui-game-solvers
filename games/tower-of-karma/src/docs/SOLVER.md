@@ -29,6 +29,28 @@ terminal_returns(state)
 
 The solver may optimize representation but may not reproduce or alter rules.
 
+### Linear programs
+
+`solve.py` builds both programs from the payoff matrix `A` and the flow
+constraints `E x = e` of P0 and `F y = f` of P1. `A` holds P0's payoff by
+(P0 sequence, P1 sequence).
+
+```text
+P0 primal:  max u_0  s.t.  F^T u - A^T x <= 0,  E x = e,  x >= 0,  u free
+P1 dual:    min w_0  s.t.  A y - E^T w <= 0,  F y = f,  y >= 0,  w free
+```
+
+`abstraction.py` writes the guarantee LP of either player in one form:
+
+```text
+min w_0  s.t.  G r - H^T w <= 0,  own flow on r
+```
+
+`r` is the player's realization plan. `G` holds the opponent's payoff by
+(opponent sequence, own sequence). `H` is the opponent's flow matrix. The
+optimal `w_0` is the opponent's best-response value. P0's value is `w_0` when
+P1 is the player and `-w_0` when P0 is the player.
+
 ## Certification
 
 For every solved profile, independently compute exact information-set-consistent
@@ -43,6 +65,13 @@ A profile is certified when:
 - sequence-flow, probability, and legality residuals pass;
 - primal and dual values agree;
 - the independently computed saddle gap is at most `1e-6`.
+
+`engine_certificate.py` computes each best response by a walk of the rules
+engine. It groups histories by public transcript. The value of a group to the
+responder is a vector over the responder's own bead counts. Each entry is the
+sum, over the opponent hands still alive, of opponent reach times payoff. The
+responder's information set is (own beads, transcript), so the maximum per
+bead count is a best response.
 
 “Exact” means complete traversal of the frozen model with this numerical
 certificate. Literal rational arithmetic is optional because rational game data

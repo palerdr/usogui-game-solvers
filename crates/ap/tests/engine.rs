@@ -469,17 +469,16 @@ fn five_rounds_with_rising_antes_end_in_the_air_comparison() {
             ],
         );
         if round == 3 {
-            // Team 0 takes the ten-BIOS pot next; Team 1's one residual second decides.
-            let mut rigged = play(&state, &[Move::Number(45), Move::Number(63)]);
-            let first = legal_hands(45, rigged.deck)[0];
-            rigged = rigged
+            let mut even_bios_air_decides = play(&state, &[Move::Number(45), Move::Number(63)]);
+            let first = legal_hands(45, even_bios_air_decides.deck)[0];
+            even_bios_air_decides = even_bios_air_decides
                 .apply(Move::Hands([Some(first), None]))
                 .expect("legal");
-            rigged.lower[0].sealed_bios = 0;
-            rigged.lower[0].air_seconds = 0;
-            rigged.lower[1].sealed_bios = 10;
-            rigged.lower[1].air_seconds = 1;
-            let end = play(&rigged, &CHECK_CHECK);
+            even_bios_air_decides.lower[0].sealed_bios = 0;
+            even_bios_air_decides.lower[0].air_seconds = 0;
+            even_bios_air_decides.lower[1].sealed_bios = 10;
+            even_bios_air_decides.lower[1].air_seconds = 1;
+            let end = play(&even_bios_air_decides, &CHECK_CHECK);
             assert_eq!(
                 (end.phase, end.winner, end.returns()),
                 (Phase::Terminal, Some(Team::One), Ok([-1.0, 1.0]))

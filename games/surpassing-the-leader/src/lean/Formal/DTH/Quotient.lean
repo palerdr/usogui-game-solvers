@@ -8,10 +8,6 @@ A profile is failure-fatal when its next failed check means death
 such a profile and replaces its TTD by a sentinel. This module proves the
 paper's claim: two states whose Checker and Dropper profiles have the same
 quotient class have the same value.
-
-`src/dth_compact/main.py` implements the quotient in `profile`: a dead
-profile maps to the sentinel id `N_ALIVE + s`, and every successor of a dead
-profile is a dead sentinel (`build_table`).
 -/
 
 namespace Formal.DTH

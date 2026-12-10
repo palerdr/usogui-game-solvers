@@ -1,21 +1,11 @@
 """Compact card masks and exact five-card poker evaluation.
 
-Card IDs use ``card_id = suit * 13 + poker_rank``. ``poker_rank`` is ordered
-``2=0, 3=1, ..., K=11, A=12`` so larger indices are stronger for ordinary
-poker comparison. Suits are ``clubs=0, diamonds=1, hearts=2, spades=3``.
-Consequently IDs 0..12 are clubs, 13..25 diamonds, 26..38 hearts, and 39..51
-spades. A ``CardMask`` stores card ``c`` in bit ``1 << c``; the full deck is the
-low 52 bits set.
-
-Air Poker's arithmetic is deliberately separate from poker ordering. Its card
-values are ``A=1, 2=2, ..., K=13`` and are computed by :func:`rank_sum`.
-Keeping the two mappings explicit prevents an ace from accidentally becoming 13
-in the number-sum game merely because it is poker's highest rank.
-
-Five-card evaluations are packed into integers. Higher categories occupy higher
-bits, followed by tie-breaking ranks from most to least significant, so ordinary
-integer comparison is exact poker comparison: ``evaluate_mask(a) >
-evaluate_mask(b)`` precisely when hand ``a`` beats hand ``b``.
+Card IDs are ``suit * 13 + poker_rank`` with poker ranks ``2=0, ..., A=12`` and
+suits ``clubs=0, diamonds=1, hearts=2, spades=3``. A ``CardMask`` stores card
+``c`` in bit ``1 << c``. Air Poker values ``A=1, ..., K=13`` come only from
+:func:`rank_sum`, so an ace never counts 13 in the number-sum game.
+Evaluations pack the category above the tie-break ranks, so
+``evaluate_mask(a) > evaluate_mask(b)`` exactly when hand ``a`` beats hand ``b``.
 """
 
 from __future__ import annotations
@@ -27,15 +17,10 @@ NUM_CARDS = 52
 HAND_SIZE = 5
 FULL_DECK_MASK = (1 << NUM_CARDS) - 1
 
-# These aliases document intent without wrapping integers or adding hot-path
-# allocations. CardMask represents any subset of the deck, including a hand.
-# Construct values through make_card/cards_to_mask/make_hand_mask when
-# validation is required at an API boundary.
 Card = int
 CardMask = int
 HandRank = int
 
-# Index order makes both card IDs and packed poker ranks lexically comparable.
 RANK_CHARS = "23456789TJQKA"
 SUIT_CHARS = "cdhs"
 CARD_RANK = tuple(i % 13 for i in range(NUM_CARDS))
@@ -118,7 +103,7 @@ def _build_straight_table() -> tuple[int, ...]:
     """
     out = [0] * (1 << 13)
     for rank_mask in range(1 << 13):
-        if rank_mask & 0x100F == 0x100F:  # A-2-3-4-5
+        if rank_mask & 0x100F == 0x100F:
             out[rank_mask] = 4
         else:
             for high in range(12, 3, -1):
@@ -438,7 +423,7 @@ def _evaluate_five_unchecked(mask: CardMask) -> HandRank:
     function assumes exactly five in-deck bits.
     """
     bits = mask
-    rank_counts = 0  # thirteen independent four-bit counters
+    rank_counts = 0
     rank_mask = 0
     card_rank = CARD_RANK
     while bits:
@@ -551,7 +536,6 @@ def evaluate_mask(mask: CardMask) -> HandRank:
     return _evaluate_five_unchecked(mask)
 
 
-# Direct Rust-facing concept aliases without extra wrappers.
 evaluate_five = evaluate_mask
 
 
@@ -575,7 +559,6 @@ def _hand(*names: str) -> CardMask:
 
 
 def _smoke_test() -> None:
-    # Representative masks match game.rs: 2c=0, Ac=12, 2d=13, Th=34, As=51.
     assert tuple(map(parse_card, ("2c", "Ac", "2d", "Th", "As"))) == (0, 12, 13, 34, 51)
     assert tuple(card_mask(i) for i in (0, 12, 13, 34, 51)) == tuple(1 << i for i in (0, 12, 13, 34, 51))
     assert mask_popcount(0) == 0 and mask_popcount(FULL_DECK_MASK) == 52
@@ -640,7 +623,8 @@ def _benchmark(repeats: int = 100_000) -> tuple[float, float]:
     return repeats / iteration_seconds, repeats / evaluation_seconds
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Run the smoke tests, then print mask-iteration and evaluation rates."""
     _smoke_test()
     iteration_rate, evaluation_rate = _benchmark()
     print("smoke tests: ok")

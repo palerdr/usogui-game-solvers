@@ -1,10 +1,3 @@
-(* Matrix-game values from GLPK.
-
-   docs/FOUNDATIONS.md makes linear programming the truth oracle for the
-   canonical matrix value. This module hands both players' programs to GLPK and
-   certifies the returned pair before it will report a value. It does not
-   implement a simplex method, and it does not report an uncertified number. *)
-
 type matrix = float array array
 
 type solution = {
@@ -17,19 +10,11 @@ type solution = {
 exception Uncertified of string
 
 let action_count = 60
-
-(* Payoffs are expectations over outcomes in [-1, 1]. Anything past the bound by
-   more than rounding slack means the caller built the matrix wrong. *)
 let payoff_slack = 1e-9
-
-(* The historical peer bound in src/dth/docs/GAME_AND_SOLVER.md at 938fb25. *)
 let saddle_gap_tolerance = 1e-6
 
-(* GLPK's default primal feasibility tolerance is 1e-7, so an optimal basis
-   legitimately reports probabilities slightly below zero. Anything within this
-   bound is clipped and the policy renormalised; anything past it means the
-   basis is not one we should be reading. Acceptance is still decided by the
-   saddle gap, which is recomputed from the cleaned policies. *)
+(* constraint: GLPK's default primal feasibility tolerance is 1e-7, so an
+   optimal basis can report probabilities slightly below zero. *)
 let policy_slack = 1e-6
 
 let uncertified format =
@@ -57,14 +42,9 @@ let read_policy variables assignment =
       | None -> 0.0)
     variables
 
-(* The row player's program for [payoff]: maximise v subject to sum_i p_i
-   payoff(i,j) >= v for every j, sum_i p_i = 1, p >= 0.
-
-   Both players go through this one shape. lp-glpk mistranslates the mirrored
-   minimise-and-[lt] program -- GLPK calls it infeasible on matrices where this
-   program solves fine -- so the Checker is obtained from the row player's
-   program on the negated transpose instead, which is also how
-   src/stl/solver/exact.py recovers its second strategy. *)
+(* constraint: lp-glpk mistranslates the mirrored minimise-and-[lt] program, and
+   GLPK reports it infeasible, so the Checker solves this maximise program on
+   the negated transpose. *)
 let solve_maximin name (payoff : matrix) =
   let probabilities = Lp.range action_count name in
   let vector = Lp.concat probabilities in
@@ -78,10 +58,6 @@ let solve_maximin name (payoff : matrix) =
       Lp.gt (Lp.dot (Lp.of_float_array column) vector) value :: !constraints
   done;
   let problem = Lp.Problem.make (Lp.maximize value) !constraints in
-  (* These matrices are highly degenerate: a whole triangle of the payoff is one
-     repeated number, and the rest is constant along diagonals. GLPK's default
-     primal simplex can finish on a primal-infeasible basis there, so fall
-     through its other methods before refusing. *)
   let rec attempt = function
     | [] -> None
     | method_ :: rest -> (
@@ -91,7 +67,9 @@ let solve_maximin name (payoff : matrix) =
         | Ok (_objective, assignment) -> Some assignment
         | Error _ -> attempt rest)
   in
-  (* [None] leaves GLPK on its default, which is the primal simplex. *)
+  (* constraint: [None] keeps GLPK's default primal simplex, which can stop on a
+     primal-infeasible basis for these degenerate matrices, so the dual methods
+     follow it. *)
   match
     attempt
       [ None; Some Lp_glpk.T.Smcp.Meth.DUALP; Some Lp_glpk.T.Smcp.Meth.DUAL ]
@@ -99,8 +77,6 @@ let solve_maximin name (payoff : matrix) =
   | None -> uncertified "GLPK solved no method for the %s program" name
   | Some assignment -> read_policy probabilities assignment
 
-(* The Checker of [matrix] is the row player of its negated transpose:
-   maximising min_d sum_c q_c (-M(d,c)) is minimising max_d (Mq)_d. *)
 let negated_transpose (matrix : matrix) : matrix =
   Array.init action_count (fun check ->
       Array.init action_count (fun drop -> -.matrix.(drop).(check)))
@@ -125,7 +101,6 @@ let certify_policy name raw =
     uncertified "%s policy has no probability mass" name;
   Array.map (fun p -> p /. mass) clipped
 
-(* What the Dropper's mixture guarantees against every Checker reply. *)
 let guaranteed (matrix : matrix) dropper =
   let best = ref infinity in
   for check = 0 to action_count - 1 do
@@ -137,7 +112,6 @@ let guaranteed (matrix : matrix) dropper =
   done;
   !best
 
-(* What the Checker's mixture concedes against every Dropper reply. *)
 let conceded (matrix : matrix) checker =
   let best = ref neg_infinity in
   for drop = 0 to action_count - 1 do
@@ -153,8 +127,6 @@ let solve_certified (matrix : matrix) =
   validate_matrix matrix;
   let dropper = certify_policy "dropper" (solve_dropper matrix) in
   let checker = certify_policy "checker" (solve_checker matrix) in
-  (* Recompute both bounds from the policies themselves. The LP objectives are
-     not evidence for each other; these two numbers are. *)
   let lower = guaranteed matrix dropper in
   let upper = conceded matrix checker in
   let saddle_gap = Float.max 0.0 (upper -. lower) in

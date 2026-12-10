@@ -24,6 +24,9 @@ pub(crate) const TOTALS: [(&str, u64); 3] = [
 const WINDOW_STATES: u64 = 470_336_555;
 /// The kernel solves at most about this many classes per call, as the reference batches them.
 const BATCH: usize = 1 << 20;
+/// How far accumulated child error can push Baku's gain over DTH below zero while each stage
+/// still meets the `1e-6` gate.
+const ACCUMULATED_CHILD_ERROR: f64 = 1.3e-5;
 
 /// What the sweep of one key did.
 #[derive(Clone, Debug, Default, Serialize)]
@@ -93,7 +96,6 @@ pub fn sweep_key(key: Key, reach: &Bits, store: &mut Store, dth: &Dth) -> Result
         ..Record::default()
     };
     let (cols, width) = (key.columns(), key.columns() + 1);
-    // REV keys keep the reference's plain packing path; H keys also try kink seeds.
     let residue = if matches!(key, Key::Rev(_)) {
         Residue::Packing
     } else {
@@ -341,20 +343,18 @@ fn audit_key(reader: &PackedReader, key: Key, reach: &Bits, dth: &Dth) -> Result
         }
         let (row, col) = (position / key.columns(), position % key.columns());
         let baseline = dth.values()[row * (N + 1) + key.dropper(col)];
-        // Values are from the Dropper's side; Baku drops in H2 and after a Hal revival.
-        let g = if matches!(key, Key::H1(_)) {
+        let baku_gain = if matches!(key, Key::H1(_)) {
             baseline - value
         } else {
             value - baseline
         };
         gain.states += 1;
-        gain.changed += u64::from(g > 1e-8);
-        gain.sum += g;
-        gain.min = gain.min.min(g);
-        gain.max = gain.max.max(g);
+        gain.changed += u64::from(baku_gain > 1e-8);
+        gain.sum += baku_gain;
+        gain.min = gain.min.min(baku_gain);
+        gain.max = gain.max.max(baku_gain);
     }
-    // Accumulated child error can make a gain slightly negative; each stage still meets 1e-6.
-    if gain.min < -1.3e-5 {
+    if gain.min < -ACCUMULATED_CHILD_ERROR {
         return bad(&format!(
             "Baku action-set monotonicity failed: {}",
             gain.min

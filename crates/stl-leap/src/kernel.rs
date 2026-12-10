@@ -1,24 +1,13 @@
 //! The stage kernel: certified values of batches of half-round matrix games.
 //!
-//! With zero-based actions the Dropper's payoff is `M[i, j] = s[j - i]` for `j >= i` (a check at
-//! or after the drop succeeds with squandered time `j - i + 1`) and `f` for `j < i` (a failed
-//! check, including the revival chance). `s` and `f` are negated child values after the role swap.
-//! The kernel never builds `M`. For each stage it tries, in order:
-//!
-//! 0. pure bounds: the Dropper can guarantee `max(min s, min(f, s[0]))` and the Checker can hold
-//!    the Dropper to `min(max s, max(f, s[0]))`;
-//! 1. the equalizer: setting adjacent row payoffs equal gives `r[0] = 1`,
-//!    `r[k] = sum_{j<k} b[k-j] r[j]` with `b[m] = (s[m-1] - s[m]) / (s[0] - f)`. Nonnegative weights
-//!    certify the value `f + d / sum(r)` in closed form (docs/LEAP.md); clipped weights need the
-//!    full payoff check;
-//! 2. in a leap window, row 61 pays `f` in every column, so the value is `max(v60, f)` and both
-//!    bounds lift through `max(., f)`;
-//! 3. the residue, by [`Residue`].
-//!
-//! Classes are solved in chunks of 1024 on the rayon pool and in lanes of 16 within a chunk, with
-//! scratch laid out `[action][lane]` so the recurrence vectorizes. A chunk keeps the support of
-//! its last residue stage as the next kink seed, so results depend on the chunking and the build
-//! keeps the reference batch order.
+//! With zero-based actions the Dropper's payoff is `M[i, j] = s[j - i]` for `j >= i` and `f` for
+//! `j < i`, with `s` and `f` the negated child values after the role swap. The kernel never builds
+//! `M`. It tries the pure bounds `max(min s, min(f, s[0]))` and `min(max s, max(f, s[0]))`, then
+//! the equalizer `r[k] = sum_{j<k} b[k-j] r[j]` with `b[m] = (s[m-1] - s[m]) / (s[0] - f)` of
+//! docs/LEAP.md, lifts both bounds through `max(., f)` in a leap window, and passes the rest to
+//! [`Residue`]. Classes run in chunks of 1024 on the rayon pool and lanes of 16 within a chunk,
+//! with scratch laid out `[action][lane]`. A chunk seeds each residue stage with the support of the
+//! previous one, so results depend on the chunking and the build keeps the reference batch order.
 
 use crate::Error;
 use crate::packing::{Packer, Start};
@@ -37,7 +26,8 @@ pub mod kind {
     pub const PURE: u8 = 0;
     /// The recurrence equalizer.
     pub const EQUALIZER: u8 = 1;
-    /// The leap row wins or ties the square stage.
+    /// The leap row wins or ties a square stage that the pure bounds or the equalizer solved;
+    /// residue stages keep their own kinds.
     pub const LEAP_ROW: u8 = 2;
     /// The packing LP.
     pub const PACKING: u8 = 3;
@@ -55,8 +45,9 @@ pub enum Residue {
     /// Solve the packing LP from the crash basis, on the stage as the reference's fallback
     /// gathers it. The build solves `REV` keys this way.
     Packing,
-    /// Try the support of the chunk's previous residue stage, moved with the payoff kink, then
-    /// the packing LP. The build solves `H1` and `H2` keys this way.
+    /// Try the support of the chunk's previous residue stage, moved with the payoff kink, once,
+    /// then the packing LP from the crash basis: the reference's production options. The build
+    /// solves `H1` and `H2` keys this way.
     Kink,
 }
 
@@ -237,7 +228,6 @@ impl Batch {
             if !child.is_finite() {
                 return Err(Error::Invalid("nonfinite failure child".into()));
             }
-            // The Dropper wins outright when the Checker does not revive.
             let (rev, s0) = (c.revival[pc], b.s[0][lane]);
             let f = rev * -child + (1.0 - rev);
             b.f[lane] = f;
@@ -252,11 +242,10 @@ impl Batch {
     /// Run the recurrence in all lanes and form the clipped Checker candidates.
     fn weights(&mut self) {
         let (s, q, r, d) = (&self.s, &mut self.q, &mut self.r, &self.d);
-        // A zero denominator reads 1 here; the pure test or the size guard on d decides.
         for k in 1..A {
             for lane in 0..LANES {
-                q[k][lane] =
-                    (s[k - 1][lane] - s[k][lane]) / if d[lane] == 0.0 { 1.0 } else { d[lane] };
+                let d_or_one = if d[lane] == 0.0 { 1.0 } else { d[lane] };
+                q[k][lane] = (s[k - 1][lane] - s[k][lane]) / d_or_one;
             }
         }
         r[0] = [1.0; LANES];
@@ -269,7 +258,6 @@ impl Batch {
             }
             r[k] = acc;
         }
-        // The reversed, clipped weights; a nonfinite weight poisons the sum.
         for k in 0..A {
             for lane in 0..LANES {
                 let x = r[A - 1 - k][lane];
@@ -298,11 +286,8 @@ impl Batch {
             return None;
         }
         if self.nonnegative[lane] && self.bounded[lane] && d.abs() >= GAP {
-            // Under these hypotheses both saddle bounds lie within 1e-10 of this value.
             return Some((f + d / total, kind::EQUALIZER));
         }
-        // With the Dropper mixing reverse(q), (p^T M)[j] = (Mq)[59-j], so the extremes of Mq
-        // bound the saddle from both sides.
         for row in &mut self.q {
             row[lane] /= total;
         }
@@ -334,8 +319,8 @@ impl Batch {
 }
 
 impl Chunk<'_> {
-    // Kept out of line: inlined into rayon's recursive split helper, its ~100 KB of scratch
-    // would sit in every split frame and overflow the 2 MiB worker stacks.
+    // constraint: rayon worker stacks are 2 MiB. Inlined into rayon's recursive split helper,
+    // the ~100 KB of scratch would sit in every split frame and overflow them.
     #[inline(never)]
     fn solve(&mut self, classes: &[(u32, u32)], out: &mut [Solved]) -> Result<(), Error> {
         let mut batch = Batch::new();
@@ -352,7 +337,6 @@ impl Chunk<'_> {
                 *slot = match certified {
                     Some((mut value, mut rung, f)) => {
                         if self.window {
-                            // Ties go to the leap row; the residue rungs keep their kinds.
                             if f >= value && rung < kind::PACKING {
                                 rung = kind::LEAP_ROW;
                             }

@@ -37,16 +37,16 @@ from stl.server.app import (
     snapshot_from_session,
 )
 from stl.server.session import Phase
-from tests.conftest import (
+from stl.server.tests.conftest import (
     StubHal as _StubHal,
 )
-from tests.conftest import (
+from stl.server.tests.conftest import (
     make_client as _client,
 )
-from tests.conftest import (
+from stl.server.tests.conftest import (
     make_session as _session,
 )
-from tests.conftest import (
+from stl.server.tests.conftest import (
     play_out as _play_out,
 )
 
@@ -124,7 +124,8 @@ def test_no_unrevealed_action_reaches_the_client() -> None:
     Hal's second is chosen inside ``PlaySession.submit``, after the human has
     committed, so a snapshot taken during AWAITING_ACTION cannot carry it. This
     walks the whole payload rather than checking named fields, so a future
-    nested addition cannot reintroduce the leak unnoticed.
+    nested addition cannot reintroduce the leak unnoticed. The same walk finds
+    both keys once they are public, so the absence checks cannot pass vacuously.
     """
 
     client = _client()
@@ -149,8 +150,6 @@ def test_no_unrevealed_action_reaches_the_client() -> None:
     assert revealed["last_outcome"]["drop_time"] >= 1
     assert revealed["last_outcome"]["check_time"] >= 1
     assert set(revealed["last_outcome"]) == _OUTCOME_FIELDS
-    # The same walk finds both keys once they are public, so the assertions
-    # above are detecting absence rather than passing vacuously.
     revealed_keys = _walk(revealed)
     assert "drop_time" in revealed_keys
     assert "check_time" in revealed_keys
@@ -444,7 +443,10 @@ def test_the_reveal_names_its_own_round_and_half() -> None:
 
 
 def test_a_series_keeps_hal_and_seeds_each_game_like_the_cli() -> None:
-    """Game N of a browser series is the CLI's game N: seed + N, one Hal."""
+    """Game N of a browser series is the CLI's game N: seed + N, one Hal.
+
+    Replacing an unstarted game consumes no game index and no seed.
+    """
 
     class _LifecycleProvider:
         def __init__(self) -> None:
@@ -496,7 +498,6 @@ def test_a_series_keeps_hal_and_seeds_each_game_like_the_cli() -> None:
     assert [game["game_index"] for game in written["games"]] == [0, 1]
     assert len(provider.outcomes) == 2
 
-    # Replacing an unstarted game does not consume a game index or a seed.
     third = client.post("/api/session", json={"sequence": second["sequence"]}).json()
     replaced = client.post("/api/session", json={"sequence": third["sequence"]}).json()
     assert replaced["game_index"] == 2
@@ -573,6 +574,8 @@ def test_new_session_accepts_a_start_clock_and_explicit_seed() -> None:
 
 
 def test_the_built_client_is_served_from_the_root(tmp_path: Path) -> None:
+    """The root serves the built client, and the API still wins over the static
+    mount."""
     dist = tmp_path / "dist"
     dist.mkdir()
     (dist / "index.html").write_text("<title>built client</title>", encoding="utf-8")
@@ -586,7 +589,6 @@ def test_the_built_client_is_served_from_the_root(tmp_path: Path) -> None:
     assert page.headers["cache-control"] == "no-cache"
     assert client.get("/app.js").status_code == 200
     assert "cache-control" not in client.get("/app.js").headers
-    # The API still wins over the static mount.
     assert client.get("/api/session").json()["phase"] == "rules"
 
 
@@ -628,7 +630,7 @@ def test_snapshot_carries_authoritative_winner_seat(
     assert snapshot.winner_is_human is winner_is_human
 
 
-_TYPES = Path(__file__).resolve().parents[2] / "web" / "src" / "types.ts"
+_TYPES = Path(__file__).resolve().parents[4] / "web" / "src" / "types.ts"
 
 
 def _interface_fields(source: str, name: str) -> dict[str, tuple[str, bool]]:

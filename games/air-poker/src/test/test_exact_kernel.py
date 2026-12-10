@@ -5,46 +5,55 @@ from fractions import Fraction
 
 import numpy as np
 
-from src.engine import game
-from src.engine.poker_math import FULL_DECK_MASK, generate_legal_hands, make_card
-from src.kernel.exact import exact_kernel_counts
-from src.sensitivity.sampler import CLASS_NAMES, NOJ, W0, W0C, W1, W1C, HandTables
+from src.engine import (
+    FULL_DECK_MASK,
+    BettingAction,
+    GameState,
+    Phase,
+    RoundAction,
+    Team,
+    apply,
+    generate_legal_hands,
+    initial_state,
+    iter_chance_outcomes,
+    make_card,
+)
+from src.kernel import exact_kernel_counts
+from src.sensitivity import CLASS_NAMES, NOJ, W0, W0C, W1, W1C, HandTables
 
 TABLES = HandTables()
-CHECK = game.BettingAction(game.RoundAction.Check)
-# All clubs plus the diamonds 2..7: 19 cards. Supports run from 34 (15) to 533
-# (26); 8 and 63 are impossible, so one-sided and two-sided no-rank are reachable.
+CHECK = BettingAction(RoundAction.Check)
 REDUCED = sum(1 << make_card(r, 0) for r in range(13)) | sum(1 << make_card(r, 1) for r in range(6))
 
 
 def engine_kernel(deck: int, target_0: int, target_1: int) -> dict[str, Fraction]:
     """Probability of each result class from the engine's enumeration on ``deck``."""
-    base = game.apply(game.apply(game.initial_state((target_0, 9, 10, 11, 12),
-                                                    (target_1, 13, 14, 16, 17)), target_0), target_1)
-    state = game.GameState(base.phase, base.lower, deck, base.round)
+    base = apply(apply(initial_state((target_0, 9, 10, 11, 12),
+                                     (target_1, 13, 14, 16, 17)), target_0), target_1)
+    state = GameState(base.phase, base.lower, deck, base.round)
     mass: dict[str, Fraction] = {name: Fraction(0) for name in CLASS_NAMES}
 
-    def record_class(settled: game.GameState) -> str:
+    def record_class(settled: GameState) -> str:
         record = settled.history[-1]
         if record.winner is None:
             return CLASS_NAMES[NOJ]
-        if record.winner is game.Team.ZERO:
+        if record.winner is Team.ZERO:
             return CLASS_NAMES[W0C if record.calamity else W0]
         return CLASS_NAMES[W1C if record.calamity else W1]
 
-    for hands, probability in game.iter_chance_outcomes(state):
-        successor = game.apply(state, hands)
-        if successor.phase is game.Phase.UPPER_CHANCE:  # retry after double no-rank
-            outcomes = tuple(game.iter_chance_outcomes(successor))
+    for hands, probability in iter_chance_outcomes(state):
+        successor = apply(state, hands)
+        if successor.phase is Phase.UPPER_CHANCE:
+            outcomes = tuple(iter_chance_outcomes(successor))
             self_check = sum(p for _, p in outcomes)
             assert abs(self_check - 1.0) < 1e-9
             for retry_hands, retry_probability in outcomes:
-                settled = game.apply(successor, retry_hands)
-                if settled.phase is game.Phase.BETTING:
-                    settled = game.apply(game.apply(settled, CHECK), CHECK)
+                settled = apply(successor, retry_hands)
+                if settled.phase is Phase.BETTING:
+                    settled = apply(apply(settled, CHECK), CHECK)
                 mass[record_class(settled)] += Fraction(probability * retry_probability).limit_denominator(10**9)
             continue
-        settled = game.apply(game.apply(successor, CHECK), CHECK)
+        settled = apply(apply(successor, CHECK), CHECK)
         mass[record_class(settled)] += Fraction(probability).limit_denominator(10**9)
     return mass
 

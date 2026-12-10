@@ -11,8 +11,7 @@
 
 namespace dth {
 
-// HiGHS statuses are translated here so no third-party type leaks into the
-// game solver's public header or rung implementations.
+/// A HiGHS solve status, translated so that no HiGHS type reaches dth.hpp or the rungs.
 enum class NumericStatus : std::uint8_t {
     Optimal,
     Infeasible,
@@ -23,9 +22,8 @@ enum class NumericStatus : std::uint8_t {
     Failure,
 };
 
-// Masses are indexed within the supplied support, not by literal action.
-// The rung that selected the support remains responsible for embedding them
-// into a 60-action Policy and invoking the independent certificate.
+/// Masses are indexed by position within the supplied support. The rung that selected the
+/// support embeds them into a 60-action Policy and runs the independent certificate.
 struct EqualizerRaw {
     std::array<double, kActions> drop_mass{};
     std::array<double, kActions> check_mass{};
@@ -34,8 +32,8 @@ struct EqualizerRaw {
     std::uint64_t iterations{};
 };
 
-// These are the unnormalised variables of BUILD.md's shifted covering and
-// packing programs. They are deliberately not certified policies.
+/// The unnormalised variables of the shifted covering and packing programs. The caller
+/// normalises and certifies them.
 struct CoveringRaw {
     Policy x{};
     Policy y{};
@@ -54,15 +52,15 @@ public:
     HighsBackend(HighsBackend&&) noexcept;
     HighsBackend& operator=(HighsBackend&&) noexcept;
 
-    // Solve the two equality-feasibility systems for a square support matrix.
-    // The matrix is row-major with exactly dimension*dimension entries.
+    /// Solve the two equality-feasibility systems for a square support matrix.
+    /// The matrix is row-major with exactly dimension*dimension entries.
     [[nodiscard]] NumericStatus solve_equalizer(
         std::span<const double> support_matrix,
         std::size_t dimension,
         EqualizerRaw& output);
 
-    // Solve BUILD.md's explicit shifted covering and packing programs. The
-    // matrix is row-major by Dropper action, then Checker action.
+    /// Solve the explicit shifted covering and packing programs. The matrix is
+    /// row-major by Dropper action, then Checker action.
     [[nodiscard]] NumericStatus solve_covering(
         std::span<const double> shifted_matrix,
         std::size_t dimension,

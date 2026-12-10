@@ -65,7 +65,6 @@ fn check_game(m: &Matrix, n: usize) {
         .iter()
         .flat_map(|r| &r[..n])
         .fold(1.0_f64, |a, v| a.max(v.abs()));
-    // By weak duality low <= value <= high, so a small gap brackets the value.
     assert!(s.high - s.low <= 1e-9 * scale, "{m:?}");
     assert!(
         (s.x[..n].iter().sum::<f64>() - 1.0).abs() < 1e-12
@@ -638,7 +637,7 @@ fn a_sampled_subtree_matches_the_python_solve() {
     }
     solver.set_boxes(&table, data["delta"].as_f64().expect("delta"));
     let stage = solver.v(&pairs(&data["prefix"]), 3, &mut Kept::default());
-    // Boxes differ from the reference by lgamma ulps and summation order (below 1e-13).
+    // constraint: libm's lgamma ulps and another summation order shift the boxes by under 1e-13.
     let close = |a: f64, b: &Value| (a - b.as_f64().expect("float")).abs() < 1e-9;
     for v in data["v3"].as_array().expect("values") {
         let i = at(
@@ -828,7 +827,6 @@ fn allocation_gives_a_floor_plus_a_proportional_share_within_budget() {
 #[test]
 #[ignore = "two full solves, 4,000 self-play games per iteration and 2e8 trajectories: run with --ignored"]
 fn the_allocation_loop_reproduces_the_python_root_interval() {
-    // docs/results/allocation.json of the Python reference, iterations 0 and 1.
     let config = ap::allocate::Config {
         iterations: 2,
         budget_per_iteration: 1e8,
@@ -841,7 +839,6 @@ fn the_allocation_loop_reproduces_the_python_root_interval() {
     let [zero, one] = &report.iterations[..] else {
         unreachable!("two iterations")
     };
-    // Iteration 0 plays pure strategies, so self-play draws the same games as the reference.
     assert_eq!(
         (zero.root_lo, zero.root_hi, zero.sequences_reached),
         (-1.0, 1.0, 1)

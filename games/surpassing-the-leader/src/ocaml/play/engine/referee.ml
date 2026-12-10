@@ -1,15 +1,3 @@
-(* Drop The Handkerchief — unified revival model.
-
-   The revival probability is deliberately a function of exactly two game-state
-   variables:
-
-   - [st_in_vial]: ST accumulated before the failed-check 60-second dose; -
-   [ttd_accrued]: total time dead before the current injection.
-
-   CPR count and identity-specific physicality are not state inputs. The referee
-   burden is represented by a TTD-derived factor, so equivalent physical states
-   receive equivalent odds regardless of player identity or history encoding. *)
-
 type rng = Random.State.t
 
 let clamp_probability probability = min 1.0 (max 0.0 probability)

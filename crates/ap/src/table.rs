@@ -131,8 +131,6 @@ impl KernelCounts {
             });
             pooled[code6] = *counts;
         }
-        // A code with hidden digits is filled at its last hidden axis from rows whose earlier
-        // hidden axes are already filled.
         for axis in 0..r {
             let place = 6usize.pow((r - 1 - axis) as u32);
             for code in (0..pooled.len()).filter(|code| code / place % 6 == HIDDEN) {

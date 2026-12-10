@@ -28,7 +28,6 @@
 #include <unistd.h>
 #endif
 
-// SECTION 7: CREATE DURABLE DENSE VALUE AND ROUTING STORES
 namespace {
 
 constexpr std::array<std::uint8_t, 8> kCheckpointMagic{

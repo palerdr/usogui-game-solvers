@@ -14,8 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The Rust solvers. The highs crate builds HiGHS with cmake, which the
-  # runner image provides. rust-toolchain.toml pins the toolchain.
+  # constraint: the highs crate builds HiGHS with cmake, which the runner image provides.
   rust:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -47,7 +46,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v10.0.1
       - run: uv sync --locked
-      - run: uv run python -B -m unittest discover -s src/test
+      - run: uv run python -B -m unittest discover -s src -t .
 
   hand-chopper:
     runs-on: ubuntu-latest
@@ -64,9 +63,6 @@ jobs:
       - run: uv run pytest -q
       - run: uv run python -m hand_chopper check
 
-  # Two shards partition the suite: slow and not slow. The slow shard runs
-  # alone because test_forward_counts_full takes about 210 s on one core. CI
-  # sets the xdist width to the runner's logical cores.
   stl-python:
     name: stl python (${{ matrix.shard }})
     runs-on: ubuntu-latest
@@ -95,20 +91,16 @@ jobs:
         run: uv run ruff format --check
       - if: matrix.shard == 'fast'
         run: uv run python -m pytest --collect-only -q
-      # The numba leap kernel must reproduce the retired Rust kernel's golden
-      # fixture. This step also compiles the kernel into its cache. The kernel
-      # passes its inputs read-only, so writable and memmapped tables share
-      # that compile, and the workers of the shard below load it.
+      # constraint: numba caches each compile on disk and compiles read-only arrays separately; this
+      # step fills the read-only cache that the xdist workers below load.
       - name: Check the numba leap kernel against the Rust golden fixture
         if: matrix.shard == 'fast'
-        run: uv run python -m pytest tests/test_leap_kernel.py -q -n 0
-      # worksteal lets an idle worker take a test that waits behind a long one.
+        run: uv run python -m pytest src/stl/leap_kernel/tests -q -n 0
       - run: uv run pytest -q ${{ matrix.select }} -n logical --dist worksteal
-      # The hosted runtime runs on Python 3.13, so the server tests run there
-      # too. uv rebuilds the environment on 3.13 for this step.
+      # constraint: Vercel runs the hosted game on Python 3.13.
       - name: Run the server tests on the hosted interpreter
         if: matrix.shard == 'fast'
-        run: uv run --locked --python 3.13 python -m pytest tests/server -q -n 0
+        run: uv run --locked --python 3.13 python -m pytest src/stl/server/tests -q -n 0
 
   stl-web:
     runs-on: ubuntu-latest
@@ -176,9 +168,6 @@ jobs:
       - run: opam exec -- dune runtest
       - run: opam exec -- dune build @fmt
 
-  # lean-toolchain pins Lean, and lake-manifest.json pins Mathlib. The cache
-  # step downloads Mathlib's compiled files, and FormalAudit's #audit_axioms
-  # fails the build if a declaration uses sorry or a nonstandard axiom.
   stl-lean:
     runs-on: ubuntu-latest
     timeout-minutes: 60

@@ -1,6 +1,3 @@
-(* Canonical role-relative order, documented in docs/DTH.md sections 2 and 4.2
-   and matching the class encoding further down this file: Checker load, Checker
-   TTD, Dropper load, Dropper TTD. *)
 type state = int * int * int * int
 
 type outcome =
@@ -12,7 +9,6 @@ type branch = {
   outcome : outcome;
 }
 
-(* drop, check *)
 type joint_action = int * int
 type matrix = float array array
 
@@ -26,16 +22,12 @@ let validate_join_action (a : joint_action) : unit =
 
 type transition_distribution = branch array
 
-(* root value *)
 let initial = (0, 0, 0, 0)
-
-(* helpers *)
 let fst4 (a, _, _, _) = a
 let snd4 (_, b, _, _) = b
 let thd4 (_, _, c, _) = c
 let fth4 (_, _, _, d) = d
 
-(* revival model *)
 let revival_probability st ttd =
   let q = st + 60 in
   if q >= 300 || ttd + q > 300 then 0.0
@@ -44,7 +36,6 @@ let revival_probability st ttd =
     let ttd_factor = 0.75 ** (float_of_int ttd /. 60.0) in
     0.95 *. q_factor *. ttd_factor
 
-(* Canonical Solver Machinery *)
 let squandered_time (a : joint_action) =
   let d, c = (fst a, snd a) in
   c - d + 1
@@ -64,7 +55,6 @@ let failed_check_branches (x : state) (a : joint_action) :
   if p = 0.0 then [| { probability = 1.0; outcome = Terminal 1.0 } |]
   else
     let q = sc + 60 in
-    (* Roles swap: the injected Checker becomes the next Dropper at load 0. *)
     let x_survive = (sd, td, 0, tc + q) in
     if p = 1.0 then [| { probability = 1.0; outcome = Live x_survive } |]
     else begin
@@ -83,7 +73,6 @@ let successful_check_branches (x : state) (a : joint_action) :
   let st = squandered_time a in
   if is_overflow st sc then [| { probability = 1.0; outcome = Terminal 1.0 } |]
   else
-    (* Roles swap: the Checker carries its new load into the Dropper seat. *)
     let x_continue = (sd, td, sc + st, tc) in
     [| { probability = 1.0; outcome = Live x_continue } |]
 
@@ -103,11 +92,6 @@ let rec value (x : state) : float =
       result
 
 and joint_payoff (x : state) (a : joint_action) : float =
-  (* Every payoff here is stated from the Dropper of [x]. A live child has
-     swapped roles, so [value x_prime] is stated from the opponent's seat and
-     must be negated on the way back -- the same sign the packed path applies in
-     [class_continuation_value]. Terminal 1.0 is already this Dropper's win and
-     is not negated. *)
   Array.fold_left
     (fun (expectation : float) (branch : branch) ->
       match branch with
@@ -119,8 +103,6 @@ and joint_payoff (x : state) (a : joint_action) : float =
 and payoff_matrix (x : state) : matrix =
   Array.init 60 (fun d ->
       Array.init 60 (fun c -> joint_payoff x (d + 1, c + 1)))
-
-(* Packed Tablebase Machinery *)
 
 type profile =
   | Alive of int * int
@@ -165,7 +147,6 @@ let create_quotient_profiles () : profile array =
   for s = 0 to 299 do
     qs.(16711 + s) <- Dead s
   done;
-  (* now first 16711 slots are Alive and the rest are Dead *)
   qs
 
 let qs = create_quotient_profiles ()

@@ -252,15 +252,13 @@ pub fn play_game(policies: [&Policy<'_>; 2], seed: u64, index: u64) -> (f64, Vec
 /// return of Team 0 under the lower and the upper equilibrium.
 ///
 /// A game that ends early played a number prefix; its visit is shared equally among the
-/// sequences that extend that prefix.
+/// sequences that extend that prefix. The sums do not depend on the thread schedule.
 #[must_use]
 pub fn sequence_reach(solver: &Solver, kept: &Kept, games: u64, seed: u64) -> (Vec<f64>, [f64; 2]) {
     let sequences = &solver.sequences;
     let mut reach = vec![0.0; sequences.targets.len()];
     let mut returns = [0.0; 2];
     for (offset, use_hi) in [false, true].into_iter().enumerate() {
-        // Games run in parallel with a policy cache per worker; the visits are added in game
-        // order, so the sums do not depend on the schedule.
         let results: Vec<_> = (0..games)
             .into_par_iter()
             .map_init(

@@ -1,8 +1,8 @@
 name = "formal"
 version = "0.1.0"
 defaultTargets = ["Formal", "FormalExtended", "FormalAudit"]
-# Dependencies live under an ignored build directory so that vendored
-# Markdown and Python never enter the repository's source scans.
+# constraint: the repository's source scans skip build/, so Lake packages go there to keep
+# their vendored Markdown and Python out of the scans.
 packagesDir = "build/packages"
 
 [leanOptions]

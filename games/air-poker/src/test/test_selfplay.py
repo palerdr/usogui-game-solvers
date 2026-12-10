@@ -4,26 +4,32 @@ import unittest
 
 import numpy as np
 
-from src.engine import game
-from src.kernel.table import KernelCounts, Sequences
-from src.sensitivity.sampler import W0
-from src.solver.allocate import allocation
-from src.solver.betting import CHIPS
-from src.solver.matrix_game import MAX_SIZE
-from src.solver.robust import Arena, RobustSolver
-from src.solver.selfplay import Policy, play_game, record_digit, slot_action
+from src.engine import ANTES, BettingAction, RoundAction, RoundRecord, Team, legal_actions
+from src.kernel import KernelCounts, Sequences
+from src.sensitivity import W0
+from src.solver import (
+    CHIPS,
+    MAX_SIZE,
+    Arena,
+    Policy,
+    RobustSolver,
+    allocation,
+    play_game,
+    record_digit,
+    slot_action,
+)
 from src.test.test_betting_dag import betting_state, hands_of_class
 
 
 class RecordDigitTest(unittest.TestCase):
     def test_fold_no_judgement_and_win_classes(self):
-        fold = (game.Team.ONE, game.BettingAction(game.RoundAction.Fold))
-        self.assertEqual(record_digit(game.RoundRecord((25, 8), game.Team.ZERO, (fold,), game.Team.ZERO, False)), 5)
-        self.assertEqual(record_digit(game.RoundRecord((25, 8), game.Team.ZERO, (), None, False)), 4)
-        self.assertEqual(record_digit(game.RoundRecord((25, 8), game.Team.ZERO, (), game.Team.ZERO, False)), 0)
-        self.assertEqual(record_digit(game.RoundRecord((25, 8), game.Team.ZERO, (), game.Team.ZERO, True)), 1)
-        self.assertEqual(record_digit(game.RoundRecord((25, 8), game.Team.ZERO, (), game.Team.ONE, False)), 2)
-        self.assertEqual(record_digit(game.RoundRecord((25, 8), game.Team.ZERO, (), game.Team.ONE, True)), 3)
+        fold = (Team.ONE, BettingAction(RoundAction.Fold))
+        self.assertEqual(record_digit(RoundRecord((25, 8), Team.ZERO, (fold,), Team.ZERO, False)), 5)
+        self.assertEqual(record_digit(RoundRecord((25, 8), Team.ZERO, (), None, False)), 4)
+        self.assertEqual(record_digit(RoundRecord((25, 8), Team.ZERO, (), Team.ZERO, False)), 0)
+        self.assertEqual(record_digit(RoundRecord((25, 8), Team.ZERO, (), Team.ZERO, True)), 1)
+        self.assertEqual(record_digit(RoundRecord((25, 8), Team.ZERO, (), Team.ONE, False)), 2)
+        self.assertEqual(record_digit(RoundRecord((25, 8), Team.ZERO, (), Team.ONE, True)), 3)
 
 
 class SlotActionTest(unittest.TestCase):
@@ -32,12 +38,12 @@ class SlotActionTest(unittest.TestCase):
         hands = hands_of_class(W0)
         for _ in range(40):
             r = int(rng.integers(5))
-            ante = game.ANTES[r]
+            ante = ANTES[r]
             s0, s1 = int(rng.integers(ante, 30)), int(rng.integers(ante, 30))
             c0, c1 = ante + int(rng.integers(0, 6)), ante + int(rng.integers(0, 6))
             actor = int(rng.integers(2))
             state = betting_state(r, (s0, s1), 0, (c0, c1), actor, bool(rng.integers(2)), hands)
-            legal = game.legal_actions(state)
+            legal = legal_actions(state)
             to_call = max(c0, c1) - (c0, c1)[actor]
             translated = [slot_action(slot, to_call) for slot in range(len(legal))]
             self.assertEqual(set(translated), set(legal), (r, s0, s1, c0, c1, actor))
@@ -58,7 +64,7 @@ class SyntheticSolver(RobustSolver):
         self.keep_depth = 2
         self.kept_values, self.kept_strategies, self.max_gap = {}, {}, 0.0
         for r in (1, 2):
-            for prefix in sequences.prefix_index[r - 1]:  # keys of length r
+            for prefix in sequences.prefix_index[r - 1]:
                 lo = rng.uniform(-1, 1, size=(6 ** r, CHIPS, CHIPS))
                 self.kept_values[prefix] = (lo, np.minimum(1.0, lo + 0.1))
                 rows, cols = self.remaining_pairs(prefix)
@@ -79,7 +85,7 @@ class EnginePlayTest(unittest.TestCase):
         for index in range(3):
             utility, sequence = play_game(policies, 5, index)
             self.assertIn(utility, (-1.0, 0.0, 1.0))
-            self.assertIn(len(sequence), range(1, 6))  # a bankruptcy ends the game early
+            self.assertIn(len(sequence), range(1, 6))
             self.assertIn(tuple((int(a), int(b)) for a, b in sequence), sequences.prefix_index[len(sequence) - 1])
             played.add(sequence)
         self.assertEqual(play_game(policies, 5, 1), play_game(policies, 5, 1))

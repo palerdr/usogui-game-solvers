@@ -40,10 +40,15 @@ B0 repository
 src/
 ├── engine/
 │   ├── game.py
-│   └── poker_math.py
+│   ├── poker_math.py
+│   └── tests/
+│       ├── test_poker_math.py
+│       └── test_game.py
 ├── exact/
 │   ├── tiny_air_poker.py
-│   └── cfr_plus.py
+│   ├── cfr_plus.py
+│   └── tests/
+│       └── test_exact_cfr_plus.py
 ├── solver/
 │   ├── interface.py
 │   ├── tables.py
@@ -55,9 +60,6 @@ src/
 │   ├── checkpoint.py
 │   └── run.py
 └── test/
-    ├── test_poker_math.py
-    ├── test_game.py
-    ├── test_exact_cfr_plus.py
     ├── test_solver_interface.py
     ├── test_solver_evaluate.py
     ├── test_solver_best_response.py
@@ -90,7 +92,7 @@ modules.
 
 ```powershell
 rg -n "from c[o]de\.|c[o]de/test|c[o]de/engine|c[o]de/solver" README.md docs src
-.\.venv\Scripts\python.exe -B -m unittest discover -s src/test -v
+.\.venv\Scripts\python.exe -B -m unittest discover -s src -t . -v
 ruff check src
 ```
 
@@ -393,7 +395,7 @@ declining independently computed exploitability.
 
 **Goal:** count legal exact masks without emitting them.
 
-**Files:** `src/engine/poker_math.py`, `src/test/test_poker_math.py`.
+**Files:** `src/engine/poker_math.py`, `src/engine/tests/test_poker_math.py`.
 
 **Work**
 
@@ -807,7 +809,7 @@ distance at high-reach information sets, and terminal-event shifts.
 Run before every accepted slice:
 
 ```powershell
-.\.venv\Scripts\python.exe -B -m unittest discover -s src/test -v
+.\.venv\Scripts\python.exe -B -m unittest discover -s src -t . -v
 ruff check src
 git diff --check
 rg -n "from c[o]de\.|c[o]de/test|c[o]de/engine|c[o]de/solver|[Kk]uhn/" README.md docs/ENGINE.md docs/EVIDENCE.md docs/MODEL.md docs/SOLVER.md src

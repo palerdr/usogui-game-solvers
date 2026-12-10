@@ -1,25 +1,12 @@
 # Copyright 2026 The STL authors
 """Headless, resumable play session for one canonical STL game.
 
-A browser needs the server to suspend at "waiting for the human" and resume
-when a request arrives.
-
-:class:`PlaySession` is that suspend point, expressed as a phase machine. It
-owns no rendering and no I/O. The STL engine remains the only referee; this
-class only sequences the referee calls.
-
-Exactly one of the Dropper and the Checker is the human, so a half-round has
-two suspend points: the human's action, and the acknowledgement of the reveal.
-
-Hidden information is preserved structurally. Hal's action is computed inside
-:meth:`PlaySession.submit`, *after* the human's second has been accepted, so it
-does not exist anywhere in the process while the human is deciding. No snapshot
-taken during :attr:`Phase.AWAITING_ACTION` can leak it, because there is nothing
-to leak. ``decision_from_game`` reads only pre-decision state, which the human's
-choice does not mutate, and ``PolicyDrivenAgent`` draws from its generator
-exactly once per half-round.
-
-``PolicyDrivenAgent`` turns a Hal provider's policy into one legal second.
+:class:`PlaySession` is a phase machine with two suspend points per half-round:
+the human's action and the acknowledgement of the reveal. It owns no rendering
+and no I/O; the STL engine stays the only referee. Hal's action exists only
+after :meth:`PlaySession.submit` accepts the human's second, so no snapshot
+taken during :attr:`Phase.AWAITING_ACTION` can leak it. ``PolicyDrivenAgent``
+turns a Hal provider's policy into one legal second, drawing once per half-round.
 """
 
 from __future__ import annotations
@@ -279,9 +266,6 @@ class PlaySession:
             return None
         return self.human_display_name if name == self.human.name else name
 
-    # ------------------------------------------------------------------
-    # Pure queries
-    # ------------------------------------------------------------------
     def roles(self) -> tuple[Player, Player]:
         """The (dropper, checker) pair for the current half."""
 
@@ -334,9 +318,6 @@ class PlaySession:
 
         return self._terminal()
 
-    # ------------------------------------------------------------------
-    # Transitions
-    # ------------------------------------------------------------------
     def begin(self) -> None:
         """Leave the rules screen and start play."""
 
@@ -350,7 +331,8 @@ class PlaySession:
         """Accept the human's second, resolve the half-round, return the record.
 
         Hal's action is chosen here rather than before, so that it cannot be
-        observed while the human is still deciding.
+        observed while the human is still deciding. A rejected second raises
+        before Hal is consulted, so it costs nothing and reveals nothing.
         """
 
         if self.phase is not Phase.AWAITING_ACTION:
@@ -375,8 +357,6 @@ class PlaySession:
             ],
         }
 
-        # The human's action is validated before Hal is consulted, so a rejected
-        # second costs nothing and reveals nothing.
         if isinstance(second, bool) or not isinstance(second, int):
             message = f"Illegal action second={second!r}; seconds must be integers"
             raise ValueError(message)

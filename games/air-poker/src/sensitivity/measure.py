@@ -1,16 +1,12 @@
 """Measure how much past result classes change the result kernel.
 
-For a fixed number sequence the kernel at round ``k`` is the distribution of the
-result class given the chance prefix. This script estimates, per round, the
-reach-weighted total variation between the kernel conditioned on all earlier
-result classes and the kernel conditioned on the numbers alone. Conditioning on
-the finest partition bounds every coarser one (a fold hides a class), so the
-reported number is the bias a number-only kernel would carry.
+Per round and number sequence, this script estimates the reach-weighted total
+variation between the kernel conditioned on all earlier result classes and the
+kernel conditioned on the numbers alone. Conditioning on the finest partition
+bounds every coarser one (a fold hides a class).
 
-Usage:
-
-    uv run python -B -m src.sensitivity.measure --mode round2 --trajectories 20000
-    uv run python -B -m src.sensitivity.measure --mode full --sequences 60 --trajectories 100000
+Usage: ``uv run python -B -m src.sensitivity.measure --mode round2 --trajectories 20000``
+or ``--mode full --sequences 60 --trajectories 100000``.
 """
 
 from __future__ import annotations
@@ -25,7 +21,7 @@ from itertools import permutations
 
 import numpy as np
 
-from src.engine.game import TEAM_0_METAL_CARDS, TEAM_1_METAL_CARDS
+from src.engine import TEAM_0_METAL_CARDS, TEAM_1_METAL_CARDS
 from src.sensitivity.sampler import CLASS_NAMES, HandTables, sample_trajectory
 
 TABLES: HandTables | None = None
@@ -61,8 +57,6 @@ def weighted_tv(round_counts: dict[str, list[int]]) -> dict:
     tv = 0.5 * np.abs(conditional - marginal[None, :]).sum(axis=1)
     no_judgement = marginal[CLASS_NAMES.index("N")]
     big = rows.sum(axis=1) >= 200
-    # Null baseline: the same statistic when every prefix draws from the marginal.
-    # Finite samples inflate TV, so the measured value is read against this floor.
     null_rng = np.random.default_rng(0)
     sizes = rows.sum(axis=1).astype(np.int64)
     null_values = []

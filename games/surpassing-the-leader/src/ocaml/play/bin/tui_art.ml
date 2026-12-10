@@ -10,7 +10,6 @@ let handkerchief_strip ~w ~h =
     let fx = float_of_int x in
     let fy = float_of_int y in
     let fh = float_of_int h in
-    (* A gentle double-sine fold, darker toward the edges. *)
     let fold =
       0.5
       +. (0.30 *. sin ((fx /. 9.0) +. (fy /. 5.0)))
@@ -52,10 +51,8 @@ let cylinder_vial ~palette ~fill =
     let is_rim = x = 0 || x = w - 1 in
     if is_rim then 0.35
     else if y < fluid_top then
-      (* empty glass: faint reflection pattern *)
       0.10 +. (0.05 *. (0.5 +. (0.5 *. sin (float_of_int y /. 3.0))))
     else
-      (* fluid: bright at surface, dims toward bottom *)
       let dist_from_surface =
         if fill_h = 0 then 0.0
         else float_of_int (y - fluid_top) /. float_of_int fill_h
@@ -79,7 +76,6 @@ let portrait ~palette =
     let head =
       if d_head <= r_head then 0.85 -. (d_head /. r_head *. 0.15) else 0.0
     in
-    (* Shoulders: widening trapezoid below the head. *)
     let shoulder_top = 16.0 in
     let shoulders =
       if fy >= shoulder_top then
@@ -89,7 +85,6 @@ let portrait ~palette =
         else 0.0
       else 0.0
     in
-    (* Radial vignette around the subject. *)
     let d_center = sqrt ((dx *. dx) +. (((fy -. 12.0) *. 0.8) ** 2.0)) in
     let vignette = clamp01 (0.35 -. (d_center /. 20.0)) in
     clamp01 (max (max head shoulders) vignette)

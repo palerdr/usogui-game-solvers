@@ -5,9 +5,9 @@ Handkerchief: one certified game value for each of its 289,374,121 state
 classes, from a single backward pass. Everything is stated as pseudocode. You
 need a language with 64-bit floats, a linear-programming solver for the
 residue of classes that the cheap rungs cannot certify, and about 3 GiB of
-memory. `src/stl/dth.py` implements the scalar ladder and table reader;
-`src/stl/dth_kernel.py` implements the numba sweep (their docstrings cite
-the section numbers below), and the paper carries the proofs.
+memory. `src/stl/dth/__init__.py` implements the scalar ladder and table
+reader; `src/stl/dth_kernel/__init__.py` implements the numba sweep (their
+docstrings cite the section numbers below), and the paper carries the proofs.
 
 ## 1. What you are building
 
@@ -327,18 +327,21 @@ finalize recheck's worst disagreement on the complete table is 8.9e-16.
 rebuild stage certificates. `Table.value` and `Table.stage` accept the
 role-relative state above. Alive TTD in 1..59 is off-domain and is rejected.
 
-`dth.py` imports NumPy and SciPy without numba, so hosted play does not load
-the build runtime. `dth_kernel.py` owns the numba sweep. Tests pin their parity,
+`stl.dth` imports NumPy and SciPy without numba, so hosted play does not load
+the build runtime. `stl.dth_kernel` owns the numba sweep. Tests pin their parity,
 the six anchors, and the layer widths used by the paper.
 
 - `src/cpp/` is the independent C++/HiGHS DTH solver. It joins workers between
   potential layers, commits values and routing bytes before a checkpoint,
   and binds completion with a deterministic manifest. HiGHS proposes a
   solution; the full-matrix `1e-6` certificate decides acceptance. Its
-  `SECTION` comments refer to `src/dth_cpp/BUILD.md` at commit `938fb25`.
+  build plan is `src/dth_cpp/BUILD.md` at commit `938fb25`. Its tests
+  freeze the root class's 61 transition values from the earlier certified
+  artifact `complete_full_v1`.
 - `src/ocaml/lib/solver/` is the independent OCaml/GLPK pure-DTH reference.
   `bin/solve_tablebase.ml` builds its table; a full run is very slow and has
-  not been completed. `play/` is the separate CS 3110 STL engine and terminal
+  not been completed. Its parity test pins five endgame values from
+  `complete_full_v1`. `play/` is the separate CS 3110 STL engine and terminal
   UI within the same dune package; the solver does not link the game.
 - `src/c/fast_kernel.c` is a retired recurrence implementation retained as
   native source. No live path calls it.

@@ -304,10 +304,10 @@ foundation future solver architecture should trust.
 
 ## 9. Verification boundary
 
-The standard-library tests in `src/test` are the executable regression contract:
+The standard-library tests under `src` are the executable regression contract:
 
 ```powershell
-.\.venv\Scripts\python.exe -B -m unittest discover -s src/test -v
+.\.venv\Scripts\python.exe -B -m unittest discover -s src -t . -v
 ```
 
 They exhaustively classify all 2,598,960 five-card hands, verify the 7,462 poker

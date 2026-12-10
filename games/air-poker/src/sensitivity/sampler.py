@@ -12,14 +12,16 @@ from __future__ import annotations
 
 import numpy as np
 
-from src.engine.game import TEAM_0_METAL_CARDS, TEAM_1_METAL_CARDS
-from src.engine.poker_math import FULL_DECK_MASK, evaluate_mask, generate_legal_hands
+from src.engine import (
+    FULL_DECK_MASK,
+    TEAM_0_METAL_CARDS,
+    TEAM_1_METAL_CARDS,
+    evaluate_mask,
+    generate_legal_hands,
+)
 
 W0, W0C, W1, W1C, TIE, NOJ = range(6)
 CLASS_NAMES = ("W0", "W0c", "W1", "W1c", "T", "N")
-# N is a no-judgement round: both targets impossible, retry has no resolving
-# mass, antes return and the deck is unchanged (MODEL.md M10). T is unreachable
-# with distinct metal cards and is kept only so the classifier is total.
 CANONICAL_TARGETS = tuple(sorted(TEAM_0_METAL_CARDS + TEAM_1_METAL_CARDS))
 
 

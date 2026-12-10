@@ -199,8 +199,6 @@ static uint64_t solve(const int stop, const unsigned threads, const double start
     }
     for (int layer = LAST; layer >= stop; --layer) {
         check_memory_pressure();
-        // Each job owns one Dropper column within this layer. Workers finish the
-        // layer before any child values can be read by the next layer.
         job_count = 0;
         for (int a = layer > MAX_PHI ? layer - MAX_PHI : 0; a <= layer && a <= MAX_PHI; ++a) {
             const int b = layer - a;

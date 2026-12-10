@@ -43,7 +43,6 @@ from stl.dth import (
 )
 
 
-# values and layers
 def values_array() -> np.ndarray:
     """V[pc, pd] = value; NaN until solved; the extra column WIN holds -1.0."""
     V = np.full((N, N + 1), np.nan, dtype=np.float64)
@@ -69,7 +68,6 @@ def layer_pairs(P: int, table: ProfileTable) -> tuple[np.ndarray, np.ndarray]:
     return np.concatenate(pcs), np.concatenate(pds)
 
 
-# solver ladder, numba kernel (rungs 1-2 fused per class; the LP stays in scipy)
 @njit(cache=True)
 def _ladder(s: np.ndarray, f: float, r: np.ndarray, q: np.ndarray) -> tuple[float, int]:
     """Rungs 1-2 on one class (~120 comparisons, then ~3.6k multiply-adds) in
@@ -90,14 +88,12 @@ def _ladder(s: np.ndarray, f: float, r: np.ndarray, q: np.ndarray) -> tuple[floa
     d0 = s0 - f
     if abs(d0) < 1e-12:
         return 0.0, LP
-    # r[k] = -sum_{m<k} (s[m+1] - s[m]) r[k-1-m] / d0
     r[0] = 1.0
     for k in range(1, n):
         acc = 0.0
         for m in range(k):
             acc += (s[m + 1] - s[m]) * r[k - 1 - m]
         r[k] = -acc / d0
-    # Normalize the clipped reversed weights.
     qsum = 0.0
     for k in range(n):
         rk = r[n - 1 - k]
@@ -110,7 +106,6 @@ def _ladder(s: np.ndarray, f: float, r: np.ndarray, q: np.ndarray) -> tuple[floa
         return 0.0, LP
     for k in range(n):
         q[k] /= qsum
-    # (M q)[i] = f * sum_{j<i} q[j] + sum_{k>=i} s[k-i] q[k]; track only its min and max
     cum = 0.0
     mn = np.inf
     mx = -np.inf
@@ -199,7 +194,6 @@ def solve_layer(
     return pcs.size, np.bincount(K[pcs, pds], minlength=3).astype(np.int64)
 
 
-# sweep
 def finalize(
     V: np.ndarray,
     K: np.ndarray,

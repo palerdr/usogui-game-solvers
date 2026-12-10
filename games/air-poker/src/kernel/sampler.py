@@ -1,21 +1,12 @@
 """Compiled trajectory sampler with dense prefix counts (KERNEL.md, slice K2).
 
-A trajectory plays the five rounds of one number sequence from the full deck:
-each round builds the deck's DP table, draws each hand by one bounded random
-integer and ``unrank``, classifies the pair exactly as the engine does, and
-removes the union. The class of round ``r`` is added to the row of the revealed
-prefix (the classes of rounds ``1..r-1`` as a base-5 code), so one trajectory
-samples every prefix on its path at its chance reach.
+A trajectory plays the five rounds of one number sequence from the full deck
+and adds the class of each round to the row of its revealed prefix, so one
+trajectory samples every prefix on its path at its chance reach. Trajectory
+``i`` of batch ``b`` draws from a splitmix64 stream that starts at ``mix64`` of
+``(seed, b, i)``, so a batch is reproducible on any device.
 
-Random numbers come from a counter-based generator: the stream of trajectory
-``i`` of batch ``b`` under ``seed`` starts at ``mix64`` of ``(seed, b, i)`` and
-steps by the splitmix64 increment, so a batch is reproducible on any device and
-independent across batches.
-
-Usage:
-
-    uv run python -B -m src.kernel.sampler bench                  # trajectories/s
-    uv run python -B -m src.kernel.sampler round1 --per-pair 1e8  # gate 3
+Usage: ``uv run python -B -m src.kernel.sampler bench`` or ``round1 --per-pair 1e8``.
 """
 
 from __future__ import annotations
@@ -26,10 +17,9 @@ import subprocess
 import time
 
 import numpy as np
-from numba import get_num_threads, get_thread_id, njit, prange
+from numba import get_num_threads, get_thread_id, njit, prange, set_num_threads
 
-from src.engine.game import TEAM_0_METAL_CARDS, TEAM_1_METAL_CARDS
-from src.engine.poker_math import FULL_DECK_MASK, NUM_CARDS
+from src.engine import FULL_DECK_MASK, NUM_CARDS, TEAM_0_METAL_CARDS, TEAM_1_METAL_CARDS
 from src.kernel.dp import (
     HAND,
     MAX_SUM,
@@ -39,15 +29,13 @@ from src.kernel.dp import (
     fill_value_counts,
     unrank,
 )
-from src.sensitivity.sampler import CLASS_NAMES, NOJ, TIE, W0, W0C, W1, W1C
+from src.sensitivity import CLASS_NAMES, NOJ, TIE, W0, W0C, W1, W1C
 
 ROUNDS = 5
 CLASSES = len(CLASS_NAMES)
-# Row of the revealed prefix before round r (0-based) is ROW_OFFSET[r] + its
-# base-5 code; the rows of all five rounds total ROWS.
-ROW_OFFSET = np.array([0, 1, 6, 31, 156], dtype=np.int64)
-ROWS = 781
-# Base-5 digit of each class in a prefix code; T is unreachable and has none.
+REVEALED_CLASSES = 5
+ROW_OFFSET = np.array([sum(REVEALED_CLASSES ** k for k in range(r)) for r in range(ROUNDS)], dtype=np.int64)
+ROWS = int(ROW_OFFSET[-1]) + REVEALED_CLASSES ** (ROUNDS - 1)
 DIGIT = np.array([0, 1, 2, 3, -1, 4], dtype=np.int64)
 FULL = np.int64(FULL_DECK_MASK)
 
@@ -320,8 +308,6 @@ def _commit() -> str:
 
 
 def bench(n: int) -> None:
-    from numba import set_num_threads
-
     targets = [(25, 8), (26, 15), (36, 44), (39, 47), (45, 63)]
     sample_sequence(targets, 1, 0, 1000)
     for threads in (1, get_num_threads()):
@@ -376,6 +362,3 @@ def main() -> None:
     else:
         round1(int(args.per_pair), args.seed)
 
-
-if __name__ == "__main__":
-    main()

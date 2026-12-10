@@ -45,3 +45,9 @@ Replace `crates/stl-leap/tests/data` with the absolute path of this directory.
   the asymmetric-support stage `S`, `F`, `VALUE`, copied from `tests/test_leap.py` and
   `tests/test_leap_kernel.py` at `55e342e`.
 - `src/reach.rs` `forward_counts_match_the_reference`: the counts of `test_forward_counts`.
+- `src/npy.rs` `headers_match_numpy`: the two headers that numpy 2.5 writes for the shapes of an
+  H table and a packed bitmap.
+- `tests/artifact.rs` `audit_reproduces_the_report`: the `report.json` of the Python build in
+  `artifacts/leap`. Coverage, membership and the gains over DTH match the report exactly. The
+  mean gain matches within 1e-12, because only the order of its 9.45e9-term sum differs. The
+  audit draws its LP samples independently, so the test checks only their residual bound.

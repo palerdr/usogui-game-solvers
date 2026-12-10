@@ -4,9 +4,19 @@ import unittest
 
 import numpy as np
 
-from src.engine import game
-from src.engine.poker_math import FULL_DECK_MASK, generate_legal_hands
-from src.sensitivity.sampler import (
+from src.engine import (
+    FULL_DECK_MASK,
+    TEAM_0_METAL_CARDS,
+    TEAM_1_METAL_CARDS,
+    BettingAction,
+    HandPair,
+    RoundAction,
+    Team,
+    apply,
+    generate_legal_hands,
+    initial_state,
+)
+from src.sensitivity import (
     CLASS_NAMES,
     NOJ,
     TIE,
@@ -21,20 +31,20 @@ from src.sensitivity.sampler import (
 )
 
 TABLES = HandTables()
-DEPLETED = FULL_DECK_MASK & ~((1 << 10) - 1) & ~(0b1111 << 30)  # 14 cards removed
-CHECK = game.BettingAction(game.RoundAction.Check)
+DEPLETED = FULL_DECK_MASK & ~((1 << 10) - 1) & ~(0b1111 << 30)
+CHECK = BettingAction(RoundAction.Check)
 
 
-def engine_class(target_0: int, target_1: int, hands: game.HandPair) -> int:
+def engine_class(target_0: int, target_1: int, hands: HandPair) -> int:
     """Run one round through the engine on the full deck and read its record."""
-    state = game.initial_state((target_0, 9, 10, 11, 12), (target_1, 13, 14, 16, 17))
-    state = game.apply(game.apply(state, target_0), target_1)
-    state = game.apply(state, hands)
-    state = game.apply(game.apply(state, CHECK), CHECK)
+    state = initial_state((target_0, 9, 10, 11, 12), (target_1, 13, 14, 16, 17))
+    state = apply(apply(state, target_0), target_1)
+    state = apply(state, hands)
+    state = apply(apply(state, CHECK), CHECK)
     record = state.history[-1]
     if record.winner is None:
         return TIE
-    if record.winner is game.Team.ZERO:
+    if record.winner is Team.ZERO:
         return W0C if record.calamity else W0
     return W1C if record.calamity else W1
 
@@ -62,8 +72,8 @@ class ClassificationParityTest(unittest.TestCase):
     def test_classify_matches_engine_on_sampled_pairs(self):
         rng = np.random.default_rng(2)
         seen = set()
-        for target_0 in game.TEAM_0_METAL_CARDS:
-            for target_1 in game.TEAM_1_METAL_CARDS:
+        for target_0 in TEAM_0_METAL_CARDS:
+            for target_1 in TEAM_1_METAL_CARDS:
                 for _ in range(8):
                     hand_0, rank_0 = TABLES.sample_hand(target_0, FULL_DECK_MASK, rng)
                     hand_1, rank_1 = TABLES.sample_hand(target_1, FULL_DECK_MASK, rng)
@@ -74,7 +84,6 @@ class ClassificationParityTest(unittest.TestCase):
         self.assertIn(W1, seen)
 
     def test_forced_overlap_and_tie_match_engine(self):
-        # Two hands sharing the ace of clubs; ranks differ, so the winner takes calamity.
         hand_a = int(TABLES.masks[25][0])
         candidates = TABLES.masks[8][(TABLES.masks[8] & np.uint64(hand_a)) != 0]
         self.assertGreater(candidates.size, 0)
@@ -86,8 +95,6 @@ class ClassificationParityTest(unittest.TestCase):
         self.assertIn(classify(hand_a, rank_a, hand_b, rank_b), (W0C, W1C))
 
     def test_distinct_targets_never_tie(self):
-        # Equal HandRank implies an equal rank multiset, hence an equal sum, so two
-        # distinct metal cards cannot produce a poker tie. TIE is unreachable here.
         targets = list(TABLES.ranks)
         for i, a in enumerate(targets):
             for b in targets[i + 1:]:
@@ -101,13 +108,13 @@ class ClassificationParityTest(unittest.TestCase):
 
 class RoundSamplingTest(unittest.TestCase):
     def test_impossible_target_always_loses(self):
-        tiny = sum(1 << c for c in range(13))  # one suit: 63 impossible, 15 = A2345 possible
+        one_suit = sum(1 << c for c in range(13))
         rng = np.random.default_rng(3)
-        self.assertEqual(len(generate_legal_hands(63, tiny)), 0)
+        self.assertEqual(len(generate_legal_hands(63, one_suit)), 0)
         for _ in range(20):
-            result, deck = sample_round(TABLES, tiny, 63, 15, rng)
+            result, deck = sample_round(TABLES, one_suit, 63, 15, rng)
             self.assertEqual(result, W1)
-            self.assertEqual((tiny & ~deck).bit_count(), 5)
+            self.assertEqual((one_suit & ~deck).bit_count(), 5)
 
     def test_double_impossible_is_no_judgement_with_deck_unchanged(self):
         tiny = sum(1 << c for c in range(13))
@@ -116,7 +123,7 @@ class RoundSamplingTest(unittest.TestCase):
         self.assertEqual(deck, tiny)
 
     def test_trajectory_has_five_classes(self):
-        numbers = tuple(zip(game.TEAM_0_METAL_CARDS, game.TEAM_1_METAL_CARDS))
+        numbers = tuple(zip(TEAM_0_METAL_CARDS, TEAM_1_METAL_CARDS))
         classes = sample_trajectory(TABLES, numbers, np.random.default_rng(5))
         self.assertEqual(len(classes), 5)
         self.assertTrue(all(0 <= c < len(CLASS_NAMES) for c in classes))

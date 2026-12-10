@@ -1,36 +1,25 @@
 """Robust backward induction over public states (GOALS.md step 4).
 
-Public round-start state: round ``r``, number prefix ``P`` (the pairs played),
-public class prefix ``C`` (base-6 code, hidden = 5), sealed BIOS after the
-ante ``(s0, s1)``. The first bettor is fixed by the round-1 pair and alternates.
-
-    V_r(P, C, s0, s1) = matrix game over the remaining pairs (a, b) of W_r(P + (a, b), C, s0, s1)
-    W_r(P', C, s0, s1) = t * N_value + (1 - t) * betting value, t = P(no judgement)
-
-The betting value is the perfect-information value of the betting DAG whose
-showdown terminals pay the expectation over the four win classes and whose fold
-terminals continue with the hidden class. Nature picks inside the kernel entry's
-confidence box: adversarially for the lower bound, favorably for the upper
-bound, independently at every chance node (rectangular uncertainty), which
-brackets the true value because the true kernel lies in every box.
-
-Rounds are solved depth-first over number prefixes, so live memory is one
-value table per level. Values and number strategies of rounds 1 to 3 are kept
-for the forward pass; deeper decisions are cheap to recompute on demand.
+``V_r`` is the matrix game over the remaining number pairs of the values
+``W_r`` after each pair, as GOALS.md defines them. Nature picks inside each
+kernel confidence box, adversarially for the lower bound and favorably for the
+upper bound. Rounds are solved depth-first over number prefixes, so live memory
+is one value table per level. Values and number strategies of rounds 1 to 3
+are kept for the forward pass.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import time
 
 import numpy as np
 from numba import get_num_threads, njit, prange
 
-from src.engine.game import TEAM_0_METAL_CARDS, TEAM_1_METAL_CARDS
-from src.kernel.sampler import DIGIT
-from src.kernel.table import HIDDEN, KernelCounts, Sequences
-from src.sensitivity.sampler import CLASS_NAMES, NOJ, W0, W0C, W1, W1C
+from src.engine import TEAM_0_METAL_CARDS, TEAM_1_METAL_CARDS
+from src.kernel import DIGIT, HIDDEN, KernelCounts, Sequences
+from src.sensitivity import CLASS_NAMES, NOJ, W0, W0C, W1, W1C
 from src.solver.betting import (
     ANTE,
     CHIPS,
@@ -108,7 +97,8 @@ def robust_expectation(u, q_lo, q_hi, minimize):
     """Extreme of ``sum q[c] u[c]`` over the box ``[q_lo, q_hi]`` intersected with the simplex.
 
     Mass starts at the lower ends and the remainder goes to the classes in
-    order of payoff, worst first when minimizing, up to their upper ends.
+    order of payoff, worst first when minimizing, up to their upper ends. The
+    call overwrites ``q_hi``, so callers pass a scratch copy and refill it.
     """
     n = u.shape[0]
     remaining = 1.0
@@ -127,7 +117,7 @@ def robust_expectation(u, q_lo, q_hi, minimize):
         extra = min(q_hi[best] - q_lo[best], remaining)
         total += extra * u[best]
         remaining -= extra
-        q_hi[best] = q_lo[best]  # consumed; restored by the caller's next fill
+        q_hi[best] = q_lo[best]
         taken += 1
     return total
 
@@ -392,8 +382,6 @@ class RobustSolver:
 
 
 def main() -> None:
-    import argparse
-
     parser = argparse.ArgumentParser()
     parser.add_argument("--delta", type=float, default=1e-3)
     parser.add_argument("--prefix", type=int, default=0, help="solve one round-5 subtree by sequence index")
@@ -409,6 +397,3 @@ def main() -> None:
     print(f"W_5 for {prefix}: {reached.sum()} values in {time.perf_counter() - start:.2f}s on {get_num_threads()} threads, "
           f"lo in [{lo[reached].min():.3f}, {lo[reached].max():.3f}]")
 
-
-if __name__ == "__main__":
-    main()

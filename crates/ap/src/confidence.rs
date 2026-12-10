@@ -1,17 +1,11 @@
 //! Time-uniform confidence sets for kernel entries from class counts alone.
 //!
-//! Each class indicator of an entry is a Bernoulli variable with mean `p`, so the mixture
-//! likelihood ratio
-//!
-//! ```text
-//! M_n(p) = m(k, n) / (p^k (1 - p)^(n - k)),   m(k, n) = B(k + 1/2, n - k + 1/2) / B(1/2, 1/2)
-//! ```
-//!
-//! is a nonnegative martingale with mean one (Robbins' Beta(1/2, 1/2) mixture). By Ville's
-//! inequality `C_n = { p : p^k (1 - p)^(n - k) >= alpha m(k, n) }` holds `p` at every `n` at
-//! once with probability at least `1 - alpha`, whatever rule decides how many samples an entry
-//! gets. A box takes each of the five reachable classes at level `alpha / 5`, pins the
-//! impossible tie to zero and intersects with the simplex.
+//! With `m(k, n) = B(k + 1/2, n - k + 1/2) / B(1/2, 1/2)`, Robbins' Beta(1/2, 1/2) mixture of
+//! Bernoulli likelihoods, the set `C_n = { p : p^k (1 - p)^(n - k) >= alpha m(k, n) }` holds `p`
+//! at every `n` at once with probability at least `1 - alpha` by Ville's inequality, whatever
+//! rule decides how many samples an entry gets. A box takes each of the five reachable classes at
+//! level `alpha / 5`, pins the impossible tie to zero and intersects with the simplex.
+//! `games/air-poker/docs/KERNEL.md` derives the set.
 
 use crate::TIE;
 use crate::sampler::Counts;
@@ -40,7 +34,6 @@ pub fn interval(k: u64, n: u64, alpha: f64) -> (f64, f64) {
     }
     let threshold = alpha.ln() + log_mixture(k, n);
     let mode = k as f64 / n as f64;
-    // Bisect between a point inside the set and one outside; return the outside end.
     let bisect = |mut inside: f64, mut outside: f64| {
         for _ in 0..ITERATIONS {
             let mid = 0.5 * (inside + outside);

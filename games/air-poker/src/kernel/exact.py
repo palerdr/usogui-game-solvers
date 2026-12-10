@@ -6,9 +6,7 @@ ratio of integer counts. This module counts the five result classes over the
 full cross product with vectorized NumPy. On the full deck the 25 canonical
 pairs total 52,341,125,760 hand pairs.
 
-Usage:
-
-    uv run python -B -m src.kernel.exact            # all 25 pairs, full deck
+Usage: ``uv run python -B -m src.kernel.exact`` counts all 25 pairs on the full deck.
 """
 
 from __future__ import annotations
@@ -22,9 +20,8 @@ from fractions import Fraction
 
 import numpy as np
 
-from src.engine.game import TEAM_0_METAL_CARDS, TEAM_1_METAL_CARDS
-from src.engine.poker_math import FULL_DECK_MASK
-from src.sensitivity.sampler import CLASS_NAMES, NOJ, TIE, W0, W0C, W1, W1C, HandTables
+from src.engine import FULL_DECK_MASK, TEAM_0_METAL_CARDS, TEAM_1_METAL_CARDS
+from src.sensitivity import CLASS_NAMES, NOJ, TIE, W0, W0C, W1, W1C, HandTables
 
 TABLES: HandTables | None = None
 CHUNK = 256
@@ -113,6 +110,3 @@ def main() -> None:
         print(f"{a:>9}  " + "".join(f"{e['probabilities_float']['W0'] + e['probabilities_float']['W0c']:8.4f}"
                                    for e in row))
 
-
-if __name__ == "__main__":
-    main()

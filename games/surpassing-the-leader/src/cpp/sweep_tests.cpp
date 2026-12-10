@@ -122,7 +122,6 @@ int main() {
             }
             require(reached_lp, "corpus did not exercise LP fallback");
         }
-        // Resolve the complete small game through LP in an independent order.
         auto oracle = create(table, temporary / "oracle");
         std::vector<dth::ClassId> order(1600);
         std::iota(order.begin(), order.end(), 0);

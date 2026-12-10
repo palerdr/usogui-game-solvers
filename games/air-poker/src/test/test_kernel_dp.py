@@ -4,21 +4,9 @@ import unittest
 
 import numpy as np
 
-from src.engine.poker_math import (
-    FULL_DECK_MASK,
-    generate_legal_hands,
-    make_card,
-    rank_sum,
-)
-from src.kernel.dp import (
-    build_table,
-    count,
-    hand_count,
-    unrank,
-    unrank_hand,
-    value_counts,
-)
-from src.sensitivity.sampler import CANONICAL_TARGETS
+from src.engine import FULL_DECK_MASK, generate_legal_hands, make_card, rank_sum
+from src.kernel import build_table, count, hand_count, unrank, unrank_hand, value_counts
+from src.sensitivity import CANONICAL_TARGETS
 
 REDUCED = sum(1 << make_card(r, 0) for r in range(13)) | sum(1 << make_card(r, 1) for r in range(6))
 
@@ -44,7 +32,7 @@ class CountGateTest(unittest.TestCase):
                              len(generate_legal_hands(target, FULL_DECK_MASK)), target)
 
     def test_count_matches_enumeration_on_200_seeded_depleted_decks(self):
-        for deck in seeded_decks(20261029, 200, 5, 42):  # sizes after round 1
+        for deck in seeded_decks(20261029, 200, 5, 42):
             table = build_table(value_counts(deck))
             for target in CANONICAL_TARGETS:
                 self.assertEqual(int(count(table, target)), len(generate_legal_hands(target, deck)),

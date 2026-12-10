@@ -8,43 +8,6 @@ import Formal.Toeplitz.Equalizer
 This module proves the structural facts about one DTH stage game that every
 implementation relies on, and it connects each implementation's form of the
 equalizer recurrence to `Formal.Toeplitz.weights`.
-
-Conventions (shared with `Formal.DTH.Rules` and `Formal.Toeplitz.Basic`):
-
-* Rows are the Dropper's seconds and columns the Checker's, indexed from `0`
-  (`Fin 60`, index `i` is second `i + 1`). The row player (Dropper) maximizes
-  `p ⬝ᵥ (M *ᵥ q)`.
-* `S k` (`k = 0..59`) is the success payoff for physical lag `k + 1` and `F`
-  is the failed-check payoff. The matrix is `M[d, c] = S (c - d)` for `d ≤ c`
-  and `F` for `c < d` (`matrix_cell` in `src/dth_cpp/matrix_game.cpp`,
-  `full_matrix` in `src/dth_compact/main.py`,
-  `reconstruct_transition_class_matrix` in `src/dth/solver.py`).
-* Values are stated from the current Dropper's seat. A live child has
-  swapped roles, so a parent reads `-V(child)`; a Dropper win pays `+1`.
-* `δ = S 0 - F` and `r = Toeplitz.weights s f` (the recurrence of
-  `try_rung2`). The code forms of the recurrence (`b`-form in C, C++, the numba leap kernel and
-  `fast_kernel.py`; the 1-based doc form; the power-series form of
-  `LEAP_CERTIFICATE.md`) are each proved equal to `r`.
-
-Main results:
-
-* `classMatrix`, `stage_eq_classMatrix`, `card_entries_le`,
-  `classMatrixLin_injective`, `finrank_range_classMatrixLin`: 61 numbers
-  determine the 3,600 cells, and exactly 61 degrees of freedom remain.
-* `jointPayoff_eq_stage`: the per-cell branch expectation of `solver.py`
-  (`transition` then `payoff`) equals the class reconstruction.
-* `stage_mem_box`, `abs_V_le_one`, `certified_midpoint_mem_box`: the payoff
-  box `[-1, 1]` and `F ∈ [1 - 2p, 1]`.
-* `V_eq_lowerValue_upperValue`, `V_unique`, `value_checker_seat`: the Bellman
-  value is the von Neumann value, backward induction defines it uniquely,
-  and the Checker's seat sees `-V`.
-* `rows_equal_iff`, `cols_equal_iff`: the equalization systems have the
-  one-dimensional solution spaces spanned by `reverse r` and `r`.
-* `mulVec_rev_weights`, `vecMul_weights`: `reverse r` and `r` equalize with
-  the constant `f W + δ` for every `δ ≠ 0`, whatever the signs of `r`.
-* `recB_codeB_eq_weights`, `weights_one_based`, `conv_a_weights`,
-  `powerSeries_identity`, `upperToeplitz_mulVec_rev_weights`: each code form
-  of the recurrence equals `r`.
 -/
 
 open Finset Matrix

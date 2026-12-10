@@ -62,17 +62,17 @@ export function parseClock(display: string): { h: number; m: number; s: number }
 }
 
 /**
- * Set the hands. The pointer steps, one tick per whole second heard, so it
- * stands on exactly the mark the count beneath the plate names: after beat
- * k it points at tick k and the count reads the turn less k. The hour and
- * minute hands read the game clock plus those same whole seconds.
+ * Set the hands. The pointer steps one tick per whole second heard: after
+ * beat k it points at tick k, one mark behind the second the count beneath
+ * the plate names. In a 61-second turn it holds at the red leap mark for the
+ * extra second. The hour and minute hands read the game clock plus those
+ * same whole seconds.
  */
 export function setHands(plate: HTMLElement, snapshot: Snapshot, elapsedMs: number): void {
   const hour = plate.querySelector<SVGGElement>('[data-hand="hour"]');
   const minute = plate.querySelector<SVGGElement>('[data-hand="minute"]');
   const pointer = plate.querySelector<SVGGElement>("[data-pointer]");
   const clock = parseClock(snapshot.clock_display);
-  // We hold at the red leap mark for the extra second of a 61-second turn.
   const swept = Math.min(60, Math.max(0, Math.floor(elapsedMs / 1000)));
   const s = clock.s + swept;
   const m = clock.m + s / 60;

@@ -8,6 +8,10 @@ the table in an STL-compatible NumPy artifact. Every stage must pass the
 uses the pure saddle and equalizer rungs. The driver stops if neither
 certifies a stage.
 
+`profiles.bend` computes alive profile ids in closed form. TTD 0 holds ids
+0 to 239. Row `r` holds TTD `60 + r` and has `181 − r` profiles, so its
+first id is `240 + r(363 − r)/2`.
+
 ## Build and verify
 
 Run these commands from the Usogui root with Python 3.12+ and Clang 14+.
@@ -60,4 +64,6 @@ Bend 2.0.40 supplies float32. The build extends its CPU emitter with
 modules before emitting the solver. The native arithmetic is trusted
 and the numerical certificates are checked during the sweep. The build
 disables fused multiply-add to preserve the reference operation order.
+The Bend `min` and `max` use strict comparisons, so a tie returns the
+first operand as the reference does.
 Exact revival bits depend on the host `pow` implementation.

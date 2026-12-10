@@ -9,19 +9,6 @@ import Formal.Toeplitz.Basic
 ```text
 r[0] = 1,   r[k] = -(∑_{m<k} dS[m] r[k-1-m]) / d0   (1 ≤ k < n),
 ```
-
-then the Checker mixture `q = reverse(r) / ∑ r` and the Dropper mixture
-`p = reverse(q)`. The paper states the same recurrence with 1-based indices.
-
-This module proves:
-
-* `mulVec_sub_succ_eqCol`: the recurrence makes adjacent rows of `M q` equal;
-* `mulVec_eqCol`: every row of `M q` pays `f + (s[0] - f) / W`, `W = ∑ r`;
-* `equalizer_value`: when every weight is nonnegative, `q` and `p` are
-  optimal and the value is `f + (s[0] - f) / W`;
-* `mirror_certificate`: for any Checker mixture `q` and its mirror `p`, the
-  minimum and maximum of `M q` are the two certificate bounds, so a clipped
-  mixture still yields a sound enclosure (`try_rung2`'s docstring).
 -/
 
 open Finset Matrix
@@ -73,7 +60,6 @@ theorem mulVec_sub_succ_eqCol {n : ℕ} (s : ℕ → ℝ) (f : ℝ) (hd : s 0 - 
   set a := n - 1 - i.val with ha
   have ha1 : 1 ≤ a := by omega
   have key := weights_rec s f hd ha1
-  -- reindex the strict upper sum by `m = k - i - 1`
   have hsum : ∑ k ∈ univ.filter (i < ·), (s (k.val - i.val) - s (k.val - i.val - 1)) * eqCol n s f k =
       (∑ m ∈ range a, (s (m + 1) - s m) * weights s f (a - 1 - m)) / weightSum n s f := by
     rw [Finset.sum_div]
@@ -103,7 +89,6 @@ theorem mulVec_sub_succ_eqCol {n : ℕ} (s : ℕ → ℝ) (f : ℝ) (hd : s 0 - 
 theorem mulVec_eqCol {n : ℕ} (s : ℕ → ℝ) (f : ℝ) (hd : s 0 - f ≠ 0) (hn : 1 ≤ n)
     (hW : weightSum n s f ≠ 0) (i : Fin n) :
     (toeplitz n s f *ᵥ eqCol n s f) i = f + (s 0 - f) / weightSum n s f := by
-  -- downward induction from the last row
   suffices h : ∀ t, ∀ i : Fin n, i.val + t = n - 1 →
       (toeplitz n s f *ᵥ eqCol n s f) i = f + (s 0 - f) / weightSum n s f by
     exact h (n - 1 - i.val) i (by omega)

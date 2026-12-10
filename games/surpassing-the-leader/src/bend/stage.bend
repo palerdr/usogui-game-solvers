@@ -1,6 +1,5 @@
 import Base
 
-# Strict comparisons keep the reference's first operands on ties.
 def min(+a: F64, +b: F64) -> F64:
   Bool.pick(F64, F64.is_lt(b, a), b, a)
 
@@ -42,7 +41,6 @@ def differences(n: Nat, +i: U32, next: Array<F64> & F64, prev: F64, diffs: Array
 type Product is Type:
   Dot{first: Array<F64>, second: Array<F64>, sum: F64}
 
-# The second index descends for the recurrence and ascends for M q.
 def dot(n: Nat, +m: U32, +j: U32, +stride: U32, first: Array<F64> & F64, second: Array<F64> & F64, acc: F64) -> Product:
   match n:
     case 0n:
@@ -162,6 +160,5 @@ def solve_first(next: Array<F64> & F64, failed: F64) -> F64 & (F64 & U32):
   (arr, +s0) = next
   solve_scan(scan(58n, 1, Array.get(F64, arr, 1), s0, s0), failed, s0)
 
-# Rungs 0 and 1 certify a pure pair and the mirrored equalizer. Rung 2 rejects both.
 def solve(values: Array<F64>, failed: F64) -> F64 & (F64 & U32):
   solve_first(Array.get(F64, values, 0), failed)

@@ -149,8 +149,8 @@ class AirPokerArithmeticTests(TestCase):
     def test_minimum_and_maximum_five_card_sums_are_six_and_sixty_four(self) -> None:
         minimum = generate_legal_hands(6, FULL_DECK_MASK)
         maximum = generate_legal_hands(64, FULL_DECK_MASK)
-        self.assertEqual(len(minimum), 4)  # four aces plus one of four deuces
-        self.assertEqual(len(maximum), 4)  # four kings plus one of four queens
+        self.assertEqual(len(minimum), 4)
+        self.assertEqual(len(maximum), 4)
         self.assertTrue(all(rank_sum(candidate) == 6 for candidate in minimum))
         self.assertTrue(all(rank_sum(candidate) == 64 for candidate in maximum))
         self.assertEqual(generate_legal_hands(5, FULL_DECK_MASK), ())
@@ -241,17 +241,18 @@ class FiveCardEvaluatorTests(TestCase):
 class ExhaustiveFiveCardEvaluatorTests(TestCase):
     def test_all_2_598_960_hands_match_known_category_counts(self) -> None:
         """Exhaustively validate category classification and 7,462 rank classes."""
-        expected = (
-            1_302_540,  # high card
-            1_098_240,  # one pair
-            123_552,    # two pair
-            54_912,     # three of a kind
-            10_200,     # straight (excluding straight flushes)
-            5_108,      # flush (excluding straight flushes)
-            3_744,      # full house
-            624,        # four of a kind
-            40,         # straight flush
-        )
+        count_by_category = {
+            HIGH_CARD: 1_302_540,
+            ONE_PAIR: 1_098_240,
+            TWO_PAIR: 123_552,
+            THREE_OF_A_KIND: 54_912,
+            STRAIGHT: 10_200,
+            FLUSH: 5_108,
+            FULL_HOUSE: 3_744,
+            FOUR_OF_A_KIND: 624,
+            STRAIGHT_FLUSH: 40,
+        }
+        expected = tuple(count_by_category[category] for category in sorted(count_by_category))
         counts = [0] * len(expected)
         distinct_strengths: set[int] = set()
         for bits in combinations(CARD_MASKS, 5):

@@ -5,14 +5,26 @@ import unittest
 
 import numpy as np
 
-from src.engine import game
-from src.engine.poker_math import FULL_DECK_MASK, evaluate_mask, make_card
-from src.kernel.exact import exact_kernel_counts
-from src.kernel.sampler import (
+from src.engine import (
+    FULL_DECK_MASK,
+    TEAM_0_METAL_CARDS,
+    TEAM_1_METAL_CARDS,
+    BettingAction,
+    GameState,
+    Phase,
+    RoundAction,
+    Team,
+    apply,
+    evaluate_mask,
+    initial_state,
+    make_card,
+)
+from src.kernel import (
     CLASSES,
     ROWS,
     bounded,
     evaluate_many,
+    exact_kernel_counts,
     mix64,
     row,
     sample_round_hands,
@@ -20,38 +32,28 @@ from src.kernel.sampler import (
     sample_sequence,
     stream,
 )
-from src.sensitivity.sampler import (
-    CANONICAL_TARGETS,
-    CLASS_NAMES,
-    NOJ,
-    TIE,
-    W0,
-    W0C,
-    W1,
-    W1C,
-    HandTables,
-)
+from src.sensitivity import CANONICAL_TARGETS, CLASS_NAMES, NOJ, TIE, W0, W0C, W1, W1C, HandTables
 from src.test.test_kernel_dp import seeded_decks
 
 TABLES = HandTables()
-CHECK = game.BettingAction(game.RoundAction.Check)
+CHECK = BettingAction(RoundAction.Check)
 REDUCED = sum(1 << make_card(r, 0) for r in range(13)) | sum(1 << make_card(r, 1) for r in range(6))
-PAIRS = [(a, b) for a in game.TEAM_0_METAL_CARDS for b in game.TEAM_1_METAL_CARDS]
+PAIRS = [(a, b) for a in TEAM_0_METAL_CARDS for b in TEAM_1_METAL_CARDS]
 
 
 def engine_replay(deck: int, target_0: int, target_1: int, hands) -> tuple[int, int]:
     """Apply ``hands`` through the engine on ``deck``; return ``(class, next_deck)``."""
-    base = game.apply(game.apply(game.initial_state((target_0, 9, 10, 11, 12),
-                                                    (target_1, 13, 14, 16, 17)), target_0), target_1)
-    state = game.apply(game.GameState(base.phase, base.lower, deck, base.round), hands)
-    if state.phase is game.Phase.UPPER_CHANCE:  # retry after double no-rank
-        state = game.apply(state, hands)
-    if state.phase is game.Phase.BETTING:
-        state = game.apply(game.apply(state, CHECK), CHECK)
+    base = apply(apply(initial_state((target_0, 9, 10, 11, 12),
+                                     (target_1, 13, 14, 16, 17)), target_0), target_1)
+    state = apply(GameState(base.phase, base.lower, deck, base.round), hands)
+    if state.phase is Phase.UPPER_CHANCE:
+        state = apply(state, hands)
+    if state.phase is Phase.BETTING:
+        state = apply(apply(state, CHECK), CHECK)
     record = state.history[-1]
     if record.winner is None:
         result = NOJ
-    elif record.winner is game.Team.ZERO:
+    elif record.winner is Team.ZERO:
         result = W0C if record.calamity else W0
     else:
         result = W1C if record.calamity else W1
@@ -140,7 +142,7 @@ class Gate4DepletedDeckTest(unittest.TestCase):
 class Gate5SettlementParityTest(unittest.TestCase):
     def test_sampled_rounds_replay_through_the_engine_to_the_same_class_and_deck(self):
         rng = np.random.default_rng(5)
-        tiny = REDUCED & ~sum(1 << make_card(r, 0) for r in range(6, 13))  # 36 and 63 impossible
+        tiny = REDUCED & ~sum(1 << make_card(r, 0) for r in range(6, 13))
         cases = [(FULL_DECK_MASK, 25, 8), (REDUCED, 26, 8), (REDUCED, 25, 63), (tiny, 36, 63)]
         cases += [(deck, *PAIRS[int(rng.integers(len(PAIRS)))]) for deck in seeded_decks(6, 40, 10, 40) * 5]
         seen = set()

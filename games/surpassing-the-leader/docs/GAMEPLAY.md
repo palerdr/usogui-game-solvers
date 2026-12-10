@@ -84,7 +84,9 @@ large so the state of the game reads at a glance.
 7. **Game over.** The winner's still, centred, with the verdict and the
    series tally. "Next game" starts the next game of the series against the
    same Hal, which keeps its opponent model, straight from the scene; the
-   rules slide is not shown again.
+   rules slide is not shown again. When the server keeps a leaderboard, the
+   win screen's button reads Continue and opens the standings. Enter posts a
+   typed name. With the name field empty, Enter moves to the next game.
 
 ## Stated preferences
 
@@ -192,6 +194,20 @@ Each line is something the author asked for. Keep them all.
   before sound can start. A failed load can retry on your next gesture.
 - The dial plate is ported line for line from the site's `ClockFace.astro`
   (`src/render/dialplate.ts`).
+- Each request that changes the game carries the sequence number of the
+  snapshot it was decided from. The server refuses a stale number with 409.
+  The client then reads the current state, so a double submit or a stale
+  second tab replays no move (`src/main.ts`).
+- The scene and the action window share one server phase. The client starts
+  the clock at the cut between them.
+- The scene follows the chapter panel
+  `938fb25:docs/game-sources/reference-art/panels/stl1.jpg`. Its pose scales,
+  Yakou's lift, and Baku's dropping scale come from the retired terminal
+  interface, `938fb25:src/terminal/tui.py` (`src/render/scene.ts`).
+- The ten character frames are static PNGs under
+  `public/art/<character>/<pose>/0.png`, already keyed, mirrored, and split.
+  The Python pipeline that prepared them is `938fb25:src/arena/presentation/`
+  (`src/render/sprites.ts`).
 - Wording on the decision screen follows the terminal interface, so a player
   moving between the two surfaces reads the same game. Each line opens with
   a capital letter, since every line stands alone.

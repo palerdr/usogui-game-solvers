@@ -5,54 +5,13 @@ import Formal.MatrixGame.Transform
 
 /-!
 # The STL public leap game (rung L2)
-
 This module formalizes the public leap game of `paper/stl.tex` §1–§3 and
 `src/stl/docs/GAME_AND_SOLVER.md`, and mirrors the builder code in
 `src/stl/solver/canonical.py`, `leap_profiles.py`, `leap_build.py`,
 `leap_oracle.py`, `leap_audit.py`, and `leap_lp.py`.
 
-Conventions.
-
 * A clock `τ : ℕ` counts physical seconds after 8:00:00 and includes the
   inserted leap second, so `τ = 3600` is 8:59:60 and `τ = 3601` is 9:00:00.
-* Actions are literal seconds from `1`. Matrix rows and columns are indexed
-  from `0`: row `d` is the Dropper's second `d + 1`, column `c` the Checker's
-  second `c + 1`. The Dropper is the maximizing row player.
-* A state lists the Checker first (`Formal.DTH.State`). Half `1` has Hal as
-  Dropper, half `2` has Baku as Dropper.
-* Values are the current Dropper's win probability minus loss probability.
-* A profile class is `Formal.DTH.QProfile`; the builder's integer class id is
-  `classIndex`, with the terminal-win sentinel `17011`.
-
-Main results.
-
-* Rules: the leap window and turn duration, the legal action sets, and the
-  equivalence of the builder's `is_window` with `leap_drop_available`.
-* Clocks: the child clock matches the engine step, `snap` is the least
-  wall-clock minute boundary after its argument, every child clock is larger
-  than its parent and at most `540` seconds later while it stays at or below
-  `3600`, and the clock label map is injective.
-* Keys: `childKey` returns the key whose clock is the child clock, keys stay
-  in their ranges, and the sweep order sees every child before its parent.
-* Classes: the `17011` class ids, the block order, the success and failure
-  class maps, the `183` reset Dropper profiles with the inverse map `idx0`,
-  and the success-vector shift.
-* Values: the leap-aware value `VL` by backward induction over the DTH
-  potential, its Bellman equation, the quotient theorem at a fixed half and
-  clock, the exact DTH boundary after `3600`, and the utility range.
-* Engine: the Checker update of `resolve_half_round` gives the DTH success and
-  failure children.
-* Builder transforms: the OR-shift lemma behind `_success_bits`; forward
-  reachability, where the bitmap that `forward_reachability` holds for each key
-  is the encoded set of reachable quotient pairs (`pending_eq_states`); packed
-  rank and select; revival-cache exactness; the retry rewrite of the resume
-  check as a program transformation; and a replay of the canonical trace at the
-  level of half-round outcomes.
-* Bitmaps are modeled as sets of set `(row, column)` bits. Byte packing enters
-  only in the rank and select section.
-
-No claim here depends on floating point: every real-valued statement is over
-`ℝ`, and the solver's floating-point gates enter only as real hypotheses.
 -/
 
 open Finset Matrix

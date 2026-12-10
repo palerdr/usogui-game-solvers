@@ -1,21 +1,13 @@
 //! Robust backward induction over public states.
 //!
-//! A public round-start state is the round `r`, the number prefix (pairs played), the base-6
-//! class prefix code and the sealed BIOS `(s0, s1)` after the ante; the first bettor follows
-//! from the round-1 pair and alternates.
-//!
-//! ```text
-//! V_r(P, C, s) = matrix game over the remaining pairs (a, b) of W_r(P + (a, b), C, s)
-//! W_r(P', C, s) = t * value after no judgement + (1 - t) * betting value,  t = P(no judgement)
-//! ```
-//!
-//! The betting value is the perfect-information value of the configuration's betting DAG. A
-//! showdown pays the expectation over the four win classes of the next round's value or the
-//! terminal utility; a fold continues with the class hidden. Nature picks inside the entry's
-//! confidence box at every chance node independently: against Team 0 for the lower bound and
-//! for it for the upper bound. The true kernel lies in every box, so the true value lies in the
-//! interval. Rounds are solved depth first over number prefixes, so live memory is one value
-//! table per level; tables up to a chosen depth are kept for self-play.
+//! A public round-start state is the round `r`, the number prefix, the base-6 class prefix code
+//! and the sealed BIOS `(s0, s1)` after the ante. `V_r` is the matrix game over the remaining
+//! number pairs of `W_r`, which weighs the value after no judgement against the betting DAG's
+//! value by the chance of no judgement. A showdown pays the expected next value over the four win
+//! classes, and a fold continues with the class hidden. At every chance node nature picks inside
+//! the entry's confidence box, against Team 0 for the lower bound and for it for the upper bound.
+//! Rounds are solved depth first over number prefixes, so live memory is one value table per
+//! level; tables up to a chosen depth are kept for self-play.
 
 use std::collections::HashMap;
 use std::time::Instant;
@@ -394,8 +386,7 @@ impl Solver {
         let next = (r + 1 < ROUNDS).then(|| self.v(prefix, r + 1, kept));
         let codes = 6usize.pow(r as u32);
         let base = self.sequences.prefix_index[r][prefix] * codes;
-        // In the last round W depends on the entry's box alone, so codes with equal boxes share
-        // the row of the first such code.
+        let last_round = next.is_none();
         let mut first_with_box = HashMap::new();
         let source: Vec<usize> = (0..codes)
             .map(|code| {
@@ -404,10 +395,10 @@ impl Solver {
                     bits(&self.box_lo[r][base + code]),
                     bits(&self.box_hi[r][base + code]),
                 );
-                if next.is_some() {
-                    code
-                } else {
+                if last_round {
                     *first_with_box.entry(key).or_insert(code)
+                } else {
+                    code
                 }
             })
             .collect();

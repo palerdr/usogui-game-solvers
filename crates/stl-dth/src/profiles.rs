@@ -312,7 +312,6 @@ mod tests {
 
     #[test]
     fn frozen_revival_surface_matches_the_rule_text() {
-        // RULES.md: eligible exactly when s <= 239 and s + t <= 240.
         for s in 0..300 {
             for t in 0..=300 {
                 let eligible = s <= 239 && s + t <= 240;

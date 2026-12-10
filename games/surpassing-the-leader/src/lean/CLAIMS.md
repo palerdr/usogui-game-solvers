@@ -3,7 +3,8 @@
 This file maps the core DTH and STL claims, and the extended library, to the
 Lean declarations that prove them. `(cd src/lean && lake build)` checks every declaration and fails if
 one depends on `sorry` or on an axiom other than `propext`,
-`Classical.choice`, and `Quot.sound`.
+`Classical.choice`, and `Quot.sound`. `FormalAudit.lean` runs this check
+through the `#audit_axioms` command.
 
 Every `file:line` citation in the Lean docstrings and in this file reads
 against commit `938fb25` (`938fb25162f2cbf32b7b4e80982f60b6bc42f7b9`). Later
@@ -48,13 +49,13 @@ compiles and audits them, but nothing in the core imports them.
 
 | Module | What it proves | Key declarations |
 | --- | --- | --- |
-| `DTH/Revival.lean` | The revival surface: range, monotonicity, zero set, minimum on the reachable domain, table values, bucket invariance, the half-life `60 ln 2 / ln(4/3) ∈ (144.55, 144.6)`, and `deaths ≤ t/60` | `halfLife_bounds`, `bucket_halfLife`, `deaths_le_ttd_div`, `revival_min` |
-| `DTH/Stage.lean` | 61 transition classes fix the 60×60 matrix and give exactly 61 degrees of freedom; payoffs and `V` lie in `[-1, 1]`; the Bellman solution is unique | `stage_eq_classMatrix`, `finrank_range_classMatrixLin`, `abs_V_le_one`, `V_unique` |
-| `Toeplitz/PureSaddle.lean` | Rung 1: the O(60) closed forms `max(lo, min(f, s0))` and `min(hi, max(f, s0))`, their soundness, and the lifted window form | `pureMaximin_toeplitzL`, `pureMinimax_toeplitzL`, `window_value_of_s0_le` |
-| `Toeplitz/Kink.lean` | Nondecreasing success payoffs with `f > s0` give nonnegative weights; with `f ≤ s0` a pure saddle exists; exact-arithmetic residue needs a negative step | `weights_nonneg_of_monotone`, `monotone_ladder` |
-| `Leap/CrashBasis.lean` | The packing-LP crash basis: Toeplitz inverse as a power series, kernel weights as prefix sums, crash infeasibility on residue stages | `inv_ltToeplitz`, `weights_eq_prefixSum`, `crash_basicValues_eq_kernelWeights`, `crash_residue_infeasible` |
+| `DTH/Revival.lean` | The revival surface: range, monotonicity, zero set, minimum on the reachable domain, table values, bucket invariance, the half-life `60 ln 2 / ln(4/3) ∈ (144.55, 144.6)`, `deaths ≤ t/60`, the `0.748` rounding error, the referee floor threshold `ln 0.4 / ln 0.88 ∈ [7.165, 7.168)`, the frontier values, and the independence of the game graph from the numeric surface | `halfLife_bounds`, `bucket_halfLife`, `deaths_le_ttd_div`, `revival_min` |
+| `DTH/Stage.lean` | 61 transition classes fix the 60×60 matrix and give exactly 61 degrees of freedom; payoffs and `V` lie in `[-1, 1]`; the Bellman solution is unique; the equalization systems have one-dimensional solution spaces; each code form of the equalizer recurrence (C and C++ `b`-form, 1-based doc form, power series) equals `Toeplitz.weights` | `stage_eq_classMatrix`, `finrank_range_classMatrixLin`, `abs_V_le_one`, `V_unique`, `rows_equal_iff`, `recB_codeB_eq_weights` |
+| `Toeplitz/PureSaddle.lean` | Rung 1: the O(60) closed forms `max(lo, min(f, s0))` and `min(hi, max(f, s0))`, their soundness, the prefix-scan formulas, the strict-comparison scan's choice of the lowest maximizing row and minimizing column, and the lifted window form | `pureMaximin_toeplitzL`, `pureMinimax_toeplitzL`, `rowMin_toeplitzL`, `scanMax_spec`, `window_value_of_s0_le` |
+| `Toeplitz/Kink.lean` | Nondecreasing success payoffs with `f > s0` give nonnegative weights; with `f ≤ s0` a pure saddle exists; exact-arithmetic residue needs a negative step; monotone rounding without overflow keeps the sign of the weights; the crash basis is primal feasible iff dual feasible iff `r ≥ 0`, and then optimal with `z = W` | `weights_nonneg_of_monotone`, `monotone_ladder`, `computedWeights_nonneg`, `crash_optimal` |
+| `Leap/CrashBasis.lean` | The packing-LP crash basis: Toeplitz inverse as a power series, kernel weights as prefix sums, slack reduced costs as negated prefix sums, crash infeasibility on residue stages, and stored midpoints of two accepted certificates within `ε` of each other | `inv_ltToeplitz`, `weights_eq_prefixSum`, `crash_basicValues_eq_kernelWeights`, `crash_reducedCost_slack`, `crash_residue_infeasible`, `abs_accepted_sub_le` |
 | `Float/Shortcut.lean` | The nonnegative-weight shortcut of `LEAP_CERTIFICATE.md` under an abstract binary64 rounding model: residual `< 6e-14`, spread `< 3.54e-12`, last-row value within `4e-14`, enclosure within `4e-12` | `Run.Valid.residual_le`, `Run.Valid.spread`, `Run.Valid.last_row_close`, `Run.Valid.enclosure` |
-| `STL/Leap.lean` | The STL leap game: 61-second window turns, action 61 legal only for Baku as Dropper, child clocks and next-minute snap, leap-route variations, the leap value equals the DTH value after 3600, the 16,711 revivable classes, and the class maps under the quotient | `turnDuration_eq_61_iff`, `sixtyOne_mem_legalSeconds_iff`, `childClock_eq_engineClock`, `VL_eq_V`, `alivePairs_card`, `succClass_quot`, `failClass_quot` |
+| `STL/Leap.lean` | The STL leap game: 61-second window turns, action 61 legal only for Baku as Dropper, child clocks and next-minute snap, leap-route variations, the leap value equals the DTH value after 3600, the 16,711 revivable classes, the class maps under the quotient, a sweep order that reaches every child before its parent, the builder's success-bit shift, forward reachability, packed rank and select, revival cache and resume retry, and a replay of the canonical trace at the level of half-round outcomes | `turnDuration_eq_61_iff`, `sixtyOne_mem_legalSeconds_iff`, `childClock_eq_engineClock`, `VL_eq_V`, `alivePairs_card`, `succClass_quot`, `failClass_quot`, `pending_eq_states` |
 
 ### Findings from the extended library
 
@@ -98,3 +99,13 @@ compiles and audits them, but nothing in the core imports them.
 Theorems are about real-number mathematics. Each definition mirrors the cited
 code. Only `Formal/Extended/Float/` and a few named extended lemmas treat
 rounding, and they use an explicit abstract rounding model. The value `V` is defined by the Bellman recursion of paper §4.
+
+`Float/Shortcut.lean` models one rounded binary64 operation with exact result
+`x` as `y = x (1 + δ) + e` with `|δ| ≤ 2^-53` and `|e| ≤ 2^-1075`. This model
+is round-to-nearest with gradual underflow and no overflow. A fused
+multiply-add rounds once, and a separate multiply and add round twice.
+
+`Toeplitz/PureSaddle.lean` models `fmin`, `fmax`, `np.minimum` and
+`llvm.minnum` on finite doubles as a linear order, because each operation
+selects one of its arguments. The model identifies `+0` and `-0` and excludes
+NaN. The solvers reject nonfinite inputs first.

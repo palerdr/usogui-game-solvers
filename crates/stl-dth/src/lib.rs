@@ -1,36 +1,13 @@
 //! The complete solution of pure Drop the Handkerchief (DTH), the duel inside Surpassing the
 //! Leader from the manga *Usogui*.
 //!
-//! # The game
-//!
-//! Two players take turns as Dropper and Checker. Each turn both secretly pick a second in
-//! 1..=60. When the Checker's second is at least the Dropper's, the check succeeds and the
-//! Checker's vial gains the inclusive elapsed time `c − d + 1` of squandered time (ST). A vial that
-//! reaches 300 seconds kills the Checker and the Dropper wins. Otherwise the check fails: the
-//! Checker takes a lethal dose of `ST + 60` seconds and revives with the frozen probability
-//! `0.95 · (1 − ST/240) · 0.75^(TTD/60)`, where TTD is the toxin time accrued by earlier
-//! revivals. A revived Checker restarts at ST 0 with TTD grown by the dose. After every turn the
-//! roles swap. A state is `(s_c, t_c, s_d, t_d)`, Checker first, and its value is the current
-//! Dropper's expected payoff in `[−1, 1]`.
-//!
-//! # The state classes
-//!
-//! TTD matters only through the revival probability. A player who can no longer survive a
-//! failed check never will again, so every dead TTD collapses to one sentinel per ST. The
-//! 16,711 alive `(ST, TTD)` pairs and 300 dead sentinels form 17,011 profiles, and a class is a
-//! (Checker profile, Dropper profile) pair: 289,374,121 classes in place of 5.27 billion raw
-//! states.
-//!
-//! # The solve
-//!
-//! The potential `phi = ST + TTD` (301 for TTD once dead) of the two players grows on every
-//! move, so solving the 1,201 layers of equal potential from the highest down reads only
-//! finished children. Each class is a 60 × 60 matrix game with only 61 distinct payoffs. A
-//! three-rung ladder solves it: a pure saddle test, an equalizer recurrence, and a linear
-//! program. Every answer must pass one gate, a saddle gap of at most `1e-6` against the full
-//! matrix, and the stored value is the certificate midpoint. The finished table `V.npy` holds
-//! one `f64` per class plus a column that reads `-1` for "the mover wins". The recipe is
-//! `docs/DTH.md` of the Python reference.
+//! A state is `(s_c, t_c, s_d, t_d)`, Checker first, and its value is the current Dropper's
+//! expected payoff in `[−1, 1]`. Every dead TTD collapses to one sentinel per ST, so 17,011
+//! profiles give 289,374,121 (Checker profile, Dropper profile) classes. The layers of equal
+//! potential `phi = ST + TTD` are solved from the highest down. A three-rung ladder (pure saddle,
+//! equalizer, LP) solves each class's 60 × 60 matrix game to a saddle gap of at most `1e-6`. The
+//! table `V.npy` holds each class's certificate midpoint plus a column that reads `-1` for "the
+//! mover wins". `games/surpassing-the-leader/docs/DTH.md` states the rules and the recipe.
 
 mod ladder;
 mod profiles;

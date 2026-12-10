@@ -1,10 +1,8 @@
 import Base
 
-# A failed check adds a dose of ST + 60. Both capacity limits must hold.
 def survives(+st: U32, ttd: U32) -> Bool:
   (st < 240 : U32) && (st + ttd <= 240 : U32)
 
-# TTD 0 contributes 240 profiles, then each successive row loses one.
 def alive_id(st: U32, +ttd: U32, initial: Bool) -> U32:
   match initial:
     case True{}:
@@ -56,6 +54,5 @@ def revival_probability(st: U32, ttd: U32, alive: Bool) -> F64:
 def revival(+st: U32, +ttd: U32) -> F64:
   revival_probability(st, ttd, survives(st, ttd))
 
-# Child values come from the next Dropper's perspective.
 def failed_payoff(child: F64, +p: F64) -> F64:
   (p * F64.neg(child) + (1.0 - p) : F64)

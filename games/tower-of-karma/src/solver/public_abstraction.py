@@ -1,16 +1,10 @@
 """Coarse keys for a player's last decision layer on the public-tree arrays.
 
 This is the array form of abstraction.py, with CFR+ in place of the LPs.
-Player i's last layer plays one shared behavior per key.
-
-- merged_best_response fixes the opponent and the earlier layers and picks
-  the best action per key. Its value bounds the merge step from above.
-- MergedCFRPlus solves the merge step: earlier layers fixed, last layer
-  merged, opponent free.
-- FixedLastCFRPlus solves the earlier-layers step: last layer fixed, all
-  other decisions free.
-- alternate runs the two steps in rounds. The engine certificate then proves
-  the guarantee of the best lifted strategy.
+Player i's last layer plays one shared behavior per key. MergedCFRPlus solves
+the merge step and FixedLastCFRPlus the earlier-layers step; alternate runs
+both in rounds. merged_best_response bounds the merge step from above, and
+the engine certificate proves the guarantee of the best lifted strategy.
 """
 
 import numpy as np

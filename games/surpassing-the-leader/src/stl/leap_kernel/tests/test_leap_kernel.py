@@ -14,18 +14,25 @@ from typing import TYPE_CHECKING, Any, cast
 import numpy as np
 import pytest
 
-from stl.leap import GAP, StageResult, solve_lp, stage_matrix
-from tests.conftest import fma, solve_stage
+from stl import leap, leap_kernel
+from stl.leap import (
+    GAP,
+    RESIDUE,
+    N,
+    NativeFallback,
+    StageResult,
+    WarmLP,
+    profiles,
+    solve_lp,
+    stage_matrix,
+)
+from stl.leap_kernel import CHUNK, solve_packing, solve_packing_runs, sweep_batch
+from stl.tests.leap_reference import fma, solve_stage
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from stl.leap import Fallback
-
-# ──────────────────────────────────────────────────────────────────────
-# The scalar support oracle: certify reduced support guesses before sending a stage to
-# HiGHS.
-# ──────────────────────────────────────────────────────────────────────
 
 ALL_ACTIONS = (1 << 60) - 1
 EDGE_LIMIT = 64
@@ -178,11 +185,13 @@ def shifted_isolated_holes(mask: int, mode: int) -> int:
 
 
 def edge_candidates(p_mask: int, q_mask: int) -> Iterator[tuple[int, int]]:
-    """We bound edge probes so an unsuccessful guess still reaches HiGHS."""
+    """We bound edge probes so an unsuccessful guess still reaches HiGHS.
+
+    We first move isolated holes together when two edges travel in opposite
+    directions, then try individual paired support boundaries.
+    """
     seen = {(p_mask, q_mask)}
     count = 0
-    # We move isolated holes together when two edges travel in opposite
-    # directions, then try individual paired support boundaries.
     for mode in range(4):
         pair = (
             shifted_isolated_holes(p_mask, mode),
@@ -309,10 +318,6 @@ def solve_supported(
     return None
 
 
-# ──────────────────────────────────────────────────────────────────────
-# We certify reduced support solves against the complete stage matrix.
-# ──────────────────────────────────────────────────────────────────────
-
 S = np.array(
     [
         -0.1284722791674977,
@@ -384,8 +389,6 @@ VALUE = 0.1504047730058836
 
 
 def test_support_oracle_certifies_known_asymmetric_support() -> None:
-    from stl.leap import stage_matrix
-
     for window in (False, True):
         result = solve_supported(S, F, window, P, Q, edges=False)
         assert result is not None
@@ -430,8 +433,6 @@ def test_support_oracle_recovers_paired_edge_move() -> None:
 @pytest.mark.parametrize("n", [1, 15, 16, 17, 1000])
 @pytest.mark.parametrize("window", [False, True])
 def test_support_kernel_parity_and_spare_lanes(n: int, window: bool) -> None:
-    from stl.leap_kernel import sweep_batch
-
     scale = np.linspace(0.7, 0.9, n)
     offset = 0.03 * np.sin(np.arange(n))
     successes = scale[:, None] * S + offset[:, None]
@@ -472,8 +473,6 @@ def test_support_kernel_parity_and_spare_lanes(n: int, window: bool) -> None:
 
 
 def test_kernel_defers_row_after_support_miss() -> None:
-    from stl.leap_kernel import sweep_batch
-
     n = 3
     pc = np.zeros(n, np.int32)
     pd = np.arange(n, dtype=np.int32)
@@ -506,8 +505,6 @@ def test_kernel_defers_row_after_support_miss() -> None:
 
 
 def test_paired_isolated_edges_move_in_opposite_directions() -> None:
-    from stl.leap_kernel import sweep_batch
-
     s = np.array(
         [
             -0.4026671677760904,
@@ -603,8 +600,6 @@ def test_paired_isolated_edges_move_in_opposite_directions() -> None:
 
 
 def test_paired_hole_intervals_shift_one_action() -> None:
-    from stl.leap_kernel import sweep_batch
-
     s = np.array(
         [
             -0.35443151091336567,
@@ -700,8 +695,6 @@ def test_paired_hole_intervals_shift_one_action() -> None:
 
 
 def test_support_kernel_keeps_checker_seeds_separate() -> None:
-    from stl.leap_kernel import sweep_batch
-
     n = 1000
     pc = np.arange(n, dtype=np.int32) % 2
     pd = np.arange(n, dtype=np.int32)
@@ -732,8 +725,6 @@ def test_support_kernel_keeps_checker_seeds_separate() -> None:
 
 
 def test_support_kernel_rejects_invalid_masks_and_deferral_order() -> None:
-    from stl.leap_kernel import sweep_batch
-
     pc = np.array([1, 0], np.int32)
     pd = np.array([0, 1], np.int32)
     seeds = np.array([[P, Q], [P, Q]], np.uint64)
@@ -764,8 +755,6 @@ def test_support_kernel_rejects_invalid_masks_and_deferral_order() -> None:
 
 
 def test_warm_highs_returns_support_on_request() -> None:
-    from stl.leap import WarmLP
-
     s = np.linspace(0.7, -0.4, 60)
     f = -0.8
     result = WarmLP(False).solve(s, f, support=True)
@@ -773,11 +762,6 @@ def test_warm_highs_returns_support_on_request() -> None:
     recovered = solve_supported(s, f, False, *result.support, edges=False)
     assert recovered is not None
     assert abs(recovered.stage.value - result.value) < 1e-9
-
-
-# ──────────────────────────────────────────────────────────────────────
-# We certify the recurrence crash basis, kink seeds, and in-kernel residue path.
-# ──────────────────────────────────────────────────────────────────────
 
 
 def shifted_stages(
@@ -807,8 +791,6 @@ def kernel(
     window: bool,
     **options: Any,
 ) -> tuple[np.ndarray, np.ndarray, int]:
-    from stl.leap_kernel import sweep_batch
-
     n = len(f)
     out = np.empty(n)
     kind = np.empty(n, np.uint8)
@@ -831,8 +813,6 @@ def kernel(
 
 @pytest.mark.parametrize("window", [False, True])
 def test_crash_packing_matches_cold_and_lp(window: bool) -> None:
-    from stl.leap_kernel import solve_packing
-
     s, f = kinked_stages(300, 17)
     s = np.vstack([S, *shifted_stages()[0], s])
     f = np.r_[F, shifted_stages()[1], f]
@@ -853,8 +833,6 @@ def test_crash_packing_matches_cold_and_lp(window: bool) -> None:
 
 
 def test_crash_packing_keeps_unsupported_and_nonfinite_contract() -> None:
-    from stl.leap_kernel import solve_packing
-
     out = np.empty(2)
     kind = np.empty(2, np.uint8)
     s = np.ones((2, 60))
@@ -874,8 +852,6 @@ def test_crash_packing_keeps_unsupported_and_nonfinite_contract() -> None:
 
 
 def test_kink_index_matches_python_authority() -> None:
-    from stl import leap_kernel
-
     rng = np.random.default_rng(5)
     cases = [np.linspace(-0.5, 0.5, 60), np.zeros(60), S, *shifted_stages()[0]]
     tie = np.linspace(0, 0.3, 60)
@@ -902,8 +878,11 @@ def random_mask(rng: np.random.Generator) -> int:
 
 
 def test_kink_seed_matches_python_authority() -> None:
-    from stl import leap_kernel
+    """The kernel's kink_seed matches the scalar reference.
 
+    When the kink moves from 45 to 46, the Dropper hole that ends at k* moves
+    right and the mirrored hole that ends at 59-k* moves left.
+    """
     rng = np.random.default_rng(8)
     for _ in range(3000):
         p, q = random_mask(rng), random_mask(rng)
@@ -911,7 +890,6 @@ def test_kink_seed_matches_python_authority() -> None:
             None if rng.random() < 0.1 else int(rng.integers(1, 60)) for _ in range(2)
         )
         assert leap_kernel.kink_seed(p, q, old, new) == kink_seed(p, q, old, new)
-    # A Dropper hole at k*=45 moves right; the mirrored hole at 59-k* moves left.
     p = ((1 << 60) - 1) & ~(0b111 << 12) & ~(0b111 << 43)
     q = ((1 << 60) - 1) & ~(0b111 << 12) & ~(0b111 << 42)
     moved_p, moved_q = kink_seed(p, q, 45, 46)
@@ -962,7 +940,6 @@ def test_kernel_native_residue_matches_lp(
     residue = plain_kind == 255
     unsupported = f < s[:, 0]
     assert plain_failed == np.count_nonzero(residue)
-    # With f > s[0], v60 <= f, so the lifted pure bounds settle every window stage.
     assert np.count_nonzero(residue & ~unsupported) == (
         0 if window else plain_failed - 3
     )
@@ -998,15 +975,11 @@ def test_kernel_native_seeds_restart_in_each_worker_chunk() -> None:
     out, kind, failed = kernel(s, f, False, native=True, crash=True, kink_attempts=1)
     assert failed == 0
     assert np.all(np.isin(kind, [3, 4]))
-    # Each 1024-class chunk starts without a seed, so its first residue class uses
-    # the LP.
-    assert np.all(kind[[0, 1024, 2048]] == 3)
+    assert np.all(kind[[0, CHUNK, 2 * CHUNK]] == 3)
     assert np.max(np.abs(out - np.tile(out[:30], 80))) <= 1e-6
 
 
 def test_packing_reports_certified_basis_masks() -> None:
-    from stl.leap_kernel import solve_packing
-
     s = np.vstack([S, np.ones(60)])
     f = np.array([F, 0.0])
     out = np.empty(2)
@@ -1022,8 +995,8 @@ def test_packing_reports_certified_basis_masks() -> None:
 
 
 def test_kernel_edge_move_limit_matches_python_authority() -> None:
-    from stl.leap_kernel import solve_packing
-
+    """The kernel's edge-move limit matches the scalar reference when the kernel
+    seeds the second stage with the first stage's crash basis."""
     rng = np.random.default_rng(250)
     t = S + rng.normal(0, 3e-3, 60)
     ft = F + rng.normal(0, 3e-3)
@@ -1042,7 +1015,6 @@ def test_kernel_edge_move_limit_matches_python_authority() -> None:
         )
         == 0
     )
-    # The kernel seeds the second stage with the first stage's crash basis.
     guess = kink_seed(int(basis[0, 0]), int(basis[0, 1]), kink_index(S), kink_index(t))
     reference = solve_supported(t, ft, False, *guess)
     assert reference is not None
@@ -1107,8 +1079,6 @@ def test_support_oracle_caps_attempts() -> None:
 
 
 def test_native_fallback_routes_only_h_keys_to_the_kernel() -> None:
-    from stl.leap import NativeFallback
-
     fallback = NativeFallback(1, crash=True, kernel_native=True, kink_attempts=1)
     assert fallback.kernel_options(("H2", 40)) == {
         "native": True,
@@ -1121,13 +1091,17 @@ def test_native_fallback_routes_only_h_keys_to_the_kernel() -> None:
         NativeFallback(1, kink_attempts=1)
 
 
+def shrink_leap_n(monkeypatch: pytest.MonkeyPatch, n: int) -> None:
+    """Set ``stl.leap.N`` to ``n`` after ``profiles()`` caches the full tables it
+    builds from ``N``."""
+    leap.profiles()
+    monkeypatch.setattr(leap, "N", n)
+
+
 def test_sweep_counts_kernel_residue_kinds(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from stl import leap as b
-
-    b.profiles()  # profiles() reads b.N, so we fill its cache before N shrinks.
-    monkeypatch.setattr(b, "N", 8)
+    shrink_leap_n(monkeypatch, 8)
     bits = np.zeros((8, 2), np.uint8)
     bits[0, 0] = 0b1111
     options = {"native": True, "crash": True, "kink_attempts": 1}
@@ -1139,7 +1113,7 @@ def test_sweep_counts_kernel_residue_kinds(
         kind[:] = [3, 4, 5, 255]
         return 1
 
-    monkeypatch.setattr(b, "sweep_batch", kernel_stub)
+    monkeypatch.setattr(leap, "sweep_batch", kernel_stub)
 
     class Native:
         native_solves = 0
@@ -1154,9 +1128,9 @@ def test_sweep_counts_kernel_residue_kinds(
             self.native_solves += n
             return np.full(n, 0.4), 0, 0
 
-    store = b.TableStore(tmp_path)
+    store = leap.TableStore(tmp_path)
     monkeypatch.setattr(store, "load", lambda key: np.zeros((8, 17012)))
-    record = b.sweep_key(
+    record = leap.sweep_key(
         ("H1", 40),
         bits,
         store,
@@ -1176,13 +1150,10 @@ def test_sweep_counts_kernel_residue_kinds(
 def test_sweep_kernel_residue_matches_python_fallback(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from stl import leap as b
-    from stl.leap import N, NativeFallback, profiles
-
     p = profiles()
     key = ("H1", 40)
     m = 40
-    dest = b.child_key(key, int(p.st[0]) + 60)
+    dest = leap.child_key(key, int(p.st[0]) + 60)
     succ = np.zeros((N, N + 1))
     succ[:, -1] = -1.0
     fail = np.zeros((N, 184))
@@ -1193,8 +1164,8 @@ def test_sweep_kernel_residue_matches_python_fallback(
     bits = np.zeros((N, (N + 7) // 8), np.uint8)
     for pd in range(m):
         bits[0, pd // 8] |= 1 << (pd % 8)
-    store = b.TableStore(tmp_path)
-    children = {b.child_key(key): succ, dest: fail}
+    store = leap.TableStore(tmp_path)
+    children = {leap.child_key(key): succ, dest: fail}
     monkeypatch.setattr(store, "load", lambda child: children[child])
     tables = {}
 
@@ -1210,7 +1181,7 @@ def test_sweep_kernel_residue_matches_python_fallback(
     for options in ({}, {"crash": True, "kernel_native": True, "kink_attempts": 1}):
         with NativeFallback(1, **options) as fallback:
             records.append(
-                b.sweep_key(
+                leap.sweep_key(
                     key,
                     bits,
                     store,
@@ -1232,16 +1203,9 @@ def test_sweep_kernel_residue_matches_python_fallback(
         assert abs(second[pd] - solve_lp(s[pd], f[pd], False).value) <= 1e-8
 
 
-# ──────────────────────────────────────────────────────────────────────
-# We certify the production packing fallback before resuming the sweep.
-# ──────────────────────────────────────────────────────────────────────
-
-
 @pytest.mark.parametrize("n", [1, 17, 2049])
 @pytest.mark.parametrize("window", [False, True])
 def test_native_binding_matches_lp(n: int, window: bool) -> None:
-    from stl.leap_kernel import solve_packing
-
     scales = np.linspace(0.7, 1.0, n)
     s = np.ascontiguousarray(scales[:, None] * S)
     f = scales * F
@@ -1254,8 +1218,6 @@ def test_native_binding_matches_lp(n: int, window: bool) -> None:
 
 
 def test_native_binding_rejects_bad_inputs_and_reports_unsupported() -> None:
-    from stl.leap_kernel import solve_packing
-
     out = np.empty(1)
     kind = np.empty(1, np.uint8)
     with pytest.raises(ValueError, match="finite"):
@@ -1268,8 +1230,6 @@ def test_native_binding_rejects_bad_inputs_and_reports_unsupported() -> None:
 
 
 def test_native_fallback_sends_only_misses_to_highs(tmp_path: Path) -> None:
-    from stl.leap import N, NativeFallback, profiles
-
     p = profiles()
     n = 2
     succ = np.lib.format.open_memmap(
@@ -1304,8 +1264,6 @@ def test_native_fallback_sends_only_misses_to_highs(tmp_path: Path) -> None:
 
 
 def test_native_fallback_reuses_certified_rev_values(tmp_path: Path) -> None:
-    from stl.leap import N, NativeFallback, profiles
-
     p = profiles()
     succ = np.lib.format.open_memmap(
         tmp_path / "succ.npy", mode="w+", dtype=float, shape=(1, N + 1)
@@ -1340,10 +1298,7 @@ def test_native_fallback_reuses_certified_rev_values(tmp_path: Path) -> None:
 def test_sweep_records_native_and_highs_work_apart(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from stl import leap as b
-
-    b.profiles()  # profiles() reads b.N, so we fill its cache before N shrinks.
-    monkeypatch.setattr(b, "N", 8)
+    shrink_leap_n(monkeypatch, 8)
     bits = np.zeros((8, 23), np.uint8)
     bits[0, 0] = 7
 
@@ -1352,7 +1307,7 @@ def test_sweep_records_native_and_highs_work_apart(
         args[-1][:] = 255
         return len(args[0])
 
-    monkeypatch.setattr(b, "sweep_batch", reject)
+    monkeypatch.setattr(leap, "sweep_batch", reject)
 
     class Native:
         native_solves = 0
@@ -1365,10 +1320,10 @@ def test_sweep_records_native_and_highs_work_apart(
             self.native_seconds += 0.1
             return np.zeros(n), 0, 0
 
-    record = b.sweep_key(
+    record = leap.sweep_key(
         ("REV", 3600),
         bits,
-        b.TableStore(tmp_path),
+        leap.TableStore(tmp_path),
         np.zeros((8, 17012)),
         min_clock=720,
         full=True,
@@ -1380,28 +1335,8 @@ def test_sweep_records_native_and_highs_work_apart(
     assert record["native_seconds"] == 0.1
 
 
-# ──────────────────────────────────────────────────────────────────────
-# Golden fixture
-# ──────────────────────────────────────────────────────────────────────
-
-# We hold the numba leap kernel to the outputs of the retired Rust kernel.
-#
-# `data/leap_kernel_golden.npz` stores seeded stage families and child tables,
-# with the values, kinds, failure counts, and basis masks that `stl_solver_rs`
-# returned for them. The commit that added the fixture holds
-# `make_leap_golden.py`, which captured it. The fixture covers square and window
-# stages under the rungs alone and under the production residue options that
-# `leap.RESIDUE` held at the capture, the packing LP from the slack and
-# crash bases, and the warm and cold packing runs of the leap benchmarks. We run
-# the production cases with the captured options, so a later change of
-# `RESIDUE` keeps this parity check. A build reads its child tables as read-only
-# memmaps, and we hold those to the fixture too. We require equal kinds,
-# equal failure counts, equal basis masks, and equal values, with NaN in the
-# same places. Equal means equal as numbers, so a signed zero matches either
-# sign: `llvm.minnum` and `llvm.maxnum` may return either zero of a tie, the
-# fixture came from an arm64 Mac, and CI runs on x86-64. A gate on the certified
-# values would hide a change of rung or basis.
-
+# constraint: llvm.minnum and llvm.maxnum may return either zero of a tie, and the
+# fixture came from arm64 while CI runs on x86-64, so values compare as numbers.
 FIXTURE = Path(__file__).with_name("leap_kernel_golden.npz")
 
 
@@ -1453,8 +1388,6 @@ def test_fixture_covers_every_kind(golden: dict) -> None:
 
 
 def test_fixture_holds_the_live_production_options(golden: dict) -> None:
-    from stl.leap import RESIDUE, NativeFallback
-
     if NativeFallback(**RESIDUE).kernel_options(("H1", 44)) != production(golden):
         pytest.skip(
             "production options changed since the Rust capture; "
@@ -1471,8 +1404,6 @@ def test_sweep_matches_golden(
     window: bool,
     mode: str,
 ) -> None:
-    from stl.leap_kernel import sweep_batch
-
     name = f"sweep_{label}_{'window' if window else 'square'}_{mode}"
     args = inputs(golden, label)
     n = len(args["pcs"])
@@ -1501,8 +1432,6 @@ def test_sweep_matches_golden(
 def test_memmapped_tables_share_the_compiled_kernel(
     golden: dict, tmp_path: Path, mapped: tuple[bool, bool]
 ) -> None:
-    from stl import leap_kernel
-
     name = "sweep_tables_square_production"
     args = inputs(golden, "tables")
 
@@ -1547,8 +1476,6 @@ def test_memmapped_tables_share_the_compiled_kernel(
 @pytest.mark.parametrize("crash", [False, True])
 @pytest.mark.parametrize("window", [False, True])
 def test_packing_matches_golden(golden: dict, crash: bool, window: bool) -> None:
-    from stl.leap_kernel import solve_packing
-
     name = f"packing_{'crash' if crash else 'slack'}_{'window' if window else 'square'}"
     s = golden["stage_s"]
     f = golden["stage_f"]
@@ -1565,8 +1492,6 @@ def test_packing_matches_golden(golden: dict, crash: bool, window: bool) -> None
 
 @pytest.mark.parametrize("warm", [False, True])
 def test_packing_runs_match_golden(golden: dict, warm: bool) -> None:
-    from stl.leap_kernel import solve_packing_runs
-
     name = f"runs_{'warm' if warm else 'cold'}"
     result = solve_packing_runs(
         golden["stage_s"], golden["stage_f"], golden["stage_groups"], warm

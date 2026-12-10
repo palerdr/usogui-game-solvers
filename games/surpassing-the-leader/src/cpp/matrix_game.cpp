@@ -65,7 +65,6 @@ double matrix_cell(
     }
 }
 
-//SECTION 9
 std::optional<Policy> normalize_policy(Policy raw, double negative_limit)
 noexcept{
   double total{0.0};
@@ -135,7 +134,6 @@ std::optional<Certified> certify(
     return Certified{p, q, Certificate{lower, upper, midpoint, gap}};
 }
 
-//SECTION 10
 PureSaddleScan scan_pure_saddle(const TransitionValues& t) {
     std::array<double, kActions> prefix_min{};
     std::array<double, kActions> prefix_max{};
@@ -198,7 +196,6 @@ std::optional<Certified> try_pure_saddle(const TransitionValues& t) {
 
 }
 
-//SECTION 12
 std::optional<Certified> try_support(
     const TransitionValues& t,
     std::span<const std::size_t> drop_indices,
@@ -249,7 +246,6 @@ std::optional<Certified> try_support(
         return certify(t, raw_drop, raw_check, 1e-10);
     }
 
-//SECTION 13
 std::optional<Certified> try_linear_program(
     const TransitionValues& t,
     HighsBackend& backend,

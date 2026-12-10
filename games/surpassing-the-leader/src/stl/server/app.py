@@ -1,29 +1,12 @@
 # Copyright 2026 The STL authors
 """The browser game's HTTP routes, wire schema and leaderboard name filter.
 
-The server holds exactly one live session, because it is a local single-player
-surface, but that session sits inside one repeated-opponent series: Hal is built
-once and keeps its opponent model across games, each finished game is appended
-to a public transcript in the ``arena-public-play-session-v1`` shape, and each
-new game receives a fresh canonical referee whose seed is the base seed plus the
-game index. The STL engine remains the only referee; this module sequences
-requests and serializes state.
-
-Every mutating endpoint carries the sequence number the client last saw, so a
-double-submitted action or a stale second tab is rejected rather than silently
-replayed.
-
-``snapshot_from_session`` is the single seat-scoped serializer. Everything the
-browser is allowed to know passes through it and nothing else. The rule: an
-unrevealed action never leaves the process. Hal's second does not exist during
-``Phase.AWAITING_ACTION`` (see ``stl.server.session.PlaySession.submit``), and
-``last_outcome`` is populated only once the half-round has resolved.
-
-``is_offensive`` is a basic slur filter for names that every player reads on
-the leaderboard. It refuses slurs and a few hate terms; ordinary profanity
-passes. It is a word list, so it stops casual abuse and no determined writer.
-The terms are stored in rot13 so that no slur shows in the source, a diff, or a
-code search.
+The server holds one live session inside a repeated-opponent series: Hal keeps
+its opponent model across games, finished games append to a public transcript,
+and each new game gets a fresh referee seeded with the base seed plus the game
+index. Every mutating endpoint carries the client's last sequence number, so a
+double submit or a stale tab is rejected. ``snapshot_from_session`` is the one
+seat-scoped serializer, and an unrevealed action never leaves the process.
 """
 
 from __future__ import annotations
@@ -69,7 +52,6 @@ from stl.server.session import (
 
 HalFactory = Callable[[], HalAgent]
 
-# The player-facing rules that the opening screen shows.
 RULES = (
     "GOAL — Be the last player alive.",
     "",
@@ -89,8 +71,7 @@ RULES = (
     "Roles swap after every half-round that both players survive.",
 )
 
-# Refused wherever the letters occur inside a word.
-_ANYWHERE = (
+_ANYWHERE_ROT13 = (
     "avttre",
     "avttn",
     "avtyrg",
@@ -106,9 +87,7 @@ _ANYWHERE = (
     "ergneq",
     "uvgyre",
 )
-# Refused as a whole word only, because ordinary words and names contain them
-# ("raccoon", "spice", "Pakistan", "grape", "Benazir").
-_WHOLE_WORD = (
+_WHOLE_WORD_ROT13 = (
     "fcvp",
     "pbba",
     "puvax",
@@ -128,13 +107,8 @@ _WHOLE_WORD = (
     "encvfg",
     "encvat",
 )
-# Ordinary words that hold a refused term.
-_ALLOWED = re.compile(r"snigger(s|ed|ing)?")
-# Words this short may be one word spelled with gaps ("k k k", "n i g ...").
-_SPELLED_OUT = 3
-
-# Digits and symbols that stand in for letters, then Cyrillic and Greek
-# letters that look like Latin ones.
+_ALLOWED_WORDS = re.compile(r"snigger(s|ed|ing)?")
+_MAX_GAPPED_WORD_LEN = 3
 _LOOKALIKES = str.maketrans(
     "013457@$!|\u0430\u0435\u043e\u0456\u0441\u0440\u0445\u0443\u043a\u0455\u0458\u0433"
     "\u03bf\u03b1\u03b9\u03b5\u03ba\u03c1\u03c4\u03c5\u03bd",
@@ -149,35 +123,43 @@ def _stretched(term: str) -> str:
     return "".join(f"{letter}{{{len(list(run))},}}" for letter, run in groupby(term))
 
 
-_TERMS = [codecs.decode(term, "rot13") for term in _ANYWHERE]
-_WORDS = [codecs.decode(term, "rot13") for term in _WHOLE_WORD]
+_TERMS = [codecs.decode(term, "rot13") for term in _ANYWHERE_ROT13]
+_WORDS = [codecs.decode(term, "rot13") for term in _WHOLE_WORD_ROT13]
 _INSIDE = re.compile("|".join(_stretched(term) for term in _TERMS))
 _ENTIRE = re.compile("(?:" + "|".join(_stretched(term) for term in _WORDS) + ")s?")
 
 
 def _refused(word: str) -> bool:
-    if _ALLOWED.fullmatch(word):
+    if _ALLOWED_WORDS.fullmatch(word):
         return False
     return bool(_ENTIRE.fullmatch(word) or _INSIDE.search(word))
 
 
 def is_offensive(name: str) -> bool:
-    """Whether a display name holds a refused term."""
+    """Whether a display name holds a refused term.
+
+    The filter refuses slurs and a few hate terms; ordinary profanity passes. It
+    is a word list, so it stops casual abuse and no determined writer. Some terms
+    match only whole words, because ordinary words and names contain them.
+    Lookalike digits, symbols, Cyrillic and Greek letters read as Latin letters,
+    and a run of short words reads as one word, so a term spelled with gaps still
+    matches. The terms are stored in rot13 so that no slur shows in the source, a
+    diff, or a code search.
+    """
 
     folded = unicodedata.normalize("NFKD", name).casefold().translate(_LOOKALIKES)
     words = [word for word in re.split(r"[^a-z]+", folded) if word]
     if any(_refused(word) for word in words):
         return True
-    # Join each run of short words, so a term spelled with gaps reads as one
-    # word. Long words stay apart: "Dana Zimmer" must not read as one string.
-    for short, run in groupby(words, key=lambda word: len(word) <= _SPELLED_OUT):
+    for short, run in groupby(
+        words, key=lambda word: len(word) <= _MAX_GAPPED_WORD_LEN
+    ):
         if short and _refused("".join(run)):
             return True
     return False
 
 
-# Phases in which the reveal is public and may be serialized.
-_REVEALED = (Phase.AWAITING_ACK, Phase.GAME_OVER)
+_PUBLIC_REVEAL_PHASES = (Phase.AWAITING_ACK, Phase.GAME_OVER)
 
 
 class PlayerView(BaseModel):
@@ -264,11 +246,11 @@ class NewSessionRequest(BaseModel):
 
 LEADERBOARD_NAME_LENGTH = 16
 LEADERBOARD_SIZE = 10
-# Reject control and format characters, surrogates, private-use characters,
-# and line or paragraph separators.
+# constraint: Unicode files control, format, surrogate, private-use, unassigned,
+# line separator and paragraph separator characters under these categories.
 _HIDDEN_CATEGORIES = {"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"}
-# Blank glyphs that Unicode files as letters or symbols: the Hangul fillers
-# and the empty braille cell.
+# constraint: Unicode files the Hangul fillers and the empty braille cell as
+# letters or symbols, though they render blank.
 _BLANK_GLYPHS = {"\u115f", "\u1160", "\u3164", "\uffa0", "\u2800"}
 
 
@@ -304,13 +286,15 @@ def top_standings(payload: dict[str, object]) -> Leaderboard:
 
 
 class PlayerNameRequest(BaseModel):
+    """A leaderboard name. Every player reads it, so it must show as the text it
+    holds: no direction overrides, no invisible characters, no stacked marks, and
+    no fullwidth or styled spelling of Hal's name."""
+
     name: str
 
     @field_validator("name")
     @classmethod
     def _valid_name(cls, value: str) -> str:
-        # Every player reads this name, so it must show as the text it holds:
-        # no direction overrides, no invisible characters, no stacked marks.
         name = validate_human_display_name(unicodedata.normalize("NFC", value))
         if len(name) > LEADERBOARD_NAME_LENGTH:
             message = (
@@ -323,7 +307,6 @@ class PlayerNameRequest(BaseModel):
         ):
             message = "a leaderboard name must use visible characters"
             raise ValueError(message)
-        # Fullwidth and styled letters fold to plain ones, so they cannot spell Hal.
         if (
             unicodedata.normalize("NFKC", name).casefold()
             == CANONICAL_HAL_NAME.casefold()
@@ -347,7 +330,7 @@ class PlayerNameRequest(BaseModel):
 
 def _outcome_view(session: PlaySession) -> OutcomeView | None:
     record = session.last_record
-    if record is None or session.phase not in _REVEALED:
+    if record is None or session.phase not in _PUBLIC_REVEAL_PHASES:
         return None
     return OutcomeView(
         round=int(record.round_num + 1),
@@ -368,13 +351,14 @@ def _outcome_view(session: PlaySession) -> OutcomeView | None:
 
 
 def snapshot_from_session(session: PlaySession) -> Snapshot:
-    """Serialize everything the browser may see, and nothing more."""
+    """Serialize everything the browser may see, and nothing more.
+
+    ``legal_seconds`` is empty unless the human is on the clock.
+    """
 
     game = session.game
     dropper, checker = session.roles()
     turn_duration = session.turn_duration()
-    # Legality is the engine's call and is only meaningful while the human is
-    # on the clock; sending it otherwise would invite the client to act early.
     legal = (
         list(session.legal_actions()) if session.phase is Phase.AWAITING_ACTION else []
     )
@@ -388,7 +372,6 @@ def snapshot_from_session(session: PlaySession) -> Snapshot:
         round=int(game.round_num + 1),
         half=int(game.current_half),
         turn_duration=int(turn_duration),
-        # The leap turn is in effect only when the engine lengthened the turn.
         leap_window=turn_duration == TURN_DURATION_LEAP,
         dropper_name=session.display_name(dropper),
         checker_name=session.display_name(checker),
@@ -418,9 +401,6 @@ def snapshot_from_session(session: PlaySession) -> Snapshot:
 
 TRANSCRIPT_SCHEMA = "arena-public-play-session-v1"
 
-# The built browser client. ``npm --prefix web run build``
-# writes it; when it exists the Python server serves it alone, with no Vite
-# process, and when it does not the root route explains how to get it.
 DEFAULT_WEBCLIENT_DIST = Path(__file__).resolve().parents[3] / "web" / "dist"
 
 _NO_CLIENT_PAGE = """<!doctype html>
@@ -548,7 +528,6 @@ def create_app(
     base_config = config or SessionConfig()
     series_config = series or SeriesConfig()
     hal_agent = hal_factory()
-    # The hosted adapter checkpoints provider memory at game boundaries.
     app.state.hal_provider = getattr(hal_agent, "provider", None)
     series_seed = base_config.seed
     lock = threading.Lock()
@@ -787,15 +766,14 @@ def create_app(
         async def _revalidate_page(
             request: Request, call_next: Callable[[Request], Awaitable[Response]]
         ) -> Response:
-            # Vite names its bundles by content hash, so they may be cached
-            # freely; the page that references them must be re-checked on
-            # every load or a rebuild stays invisible until a hard refresh.
+            # constraint: Vite names its bundles by content hash, so only the
+            # page that references them needs revalidation on each load.
             response = await call_next(request)
             if request.url.path in ("/", "/index.html"):
                 response.headers["Cache-Control"] = "no-cache"
             return response
 
-        # Registered last so the API routes above take precedence.
+        # constraint: Starlette matches routes in registration order.
         app.mount(
             "/", StaticFiles(directory=webclient_dist, html=True), name="webclient"
         )

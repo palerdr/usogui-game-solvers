@@ -10,6 +10,9 @@ use tok::table::{self, StrategyTable};
 use tok::traversal::{Profile, saddle_gap};
 use tok::{HANDS, tree};
 
+/// The certified profiles differ from Python's by the CFR+ tolerance of `tests/solvers.rs`.
+const CFR_TOLERANCE: f64 = 1e-8;
+
 fn reference() -> serde_json::Value {
     serde_json::from_str(include_str!("data/reference.json")).expect("reference.json parses")
 }
@@ -41,9 +44,10 @@ fn matches_the_array_gap_and_python() {
         let (array_lower, array_upper) = saddle_gap(&layers, &profile);
         assert!(upper - lower > 1e-4);
         assert!((lower - array_lower).abs() < 1e-12 && (upper - array_upper).abs() < 1e-12);
-        // The profiles differ from Python's by the CFR+ tolerance of tests/solvers.rs.
         let python = [&want["lower"], &want["upper"]].map(|v| v.as_f64().expect("a bound"));
-        assert!((lower - python[0]).abs() < 1e-8 && (upper - python[1]).abs() < 1e-8);
+        assert!(
+            (lower - python[0]).abs() < CFR_TOLERANCE && (upper - python[1]).abs() < CFR_TOLERANCE
+        );
     }
 }
 
@@ -111,7 +115,6 @@ fn announcing_eleven_guarantees_zero() {
 
 #[test]
 fn horizons_past_the_key_format_are_rejected() {
-    // A transcript of 9 announcements would pack onto the key of a 1-announcement one.
     let layers = tree::build(1).expect("positive horizon");
     let p1 = hand_table(&layers, 1, false);
     assert!(matches!(

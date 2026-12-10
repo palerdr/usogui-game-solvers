@@ -1,14 +1,12 @@
 """Self-play through the engine with the robust solver's strategies.
 
-The solver keeps values and number strategies for prefixes of up to two
-rounds; deeper decisions are recomputed on demand from the kernel boxes (a
-round-4 subtree in under a second, a round-5 table in a tenth) and cached per
-number prefix. Chance is drawn by the kernel sampler and applied through the
-engine, so every transition of a self-play game is an engine transition.
-
+The solver keeps strategies for number prefixes of up to two rounds; deeper
+decisions are recomputed from the kernel boxes on demand and cached per number
+prefix. Chance is drawn by the kernel sampler and applied through the engine,
+so every transition of a self-play game is an engine transition.
 ``sequence_reach`` counts how often each of the 14,400 number sequences is
-played when both lower players follow the lower-bound equilibrium and when
-both follow the upper-bound one; the allocation loop samples in proportion.
+played under the lower-bound and the upper-bound equilibria; the allocation
+loop samples in proportion.
 """
 
 from __future__ import annotations
@@ -17,31 +15,42 @@ from collections import OrderedDict
 
 import numpy as np
 
-from src.engine import game
-from src.engine.game import ANTES, TEAM_0_METAL_CARDS, TEAM_1_METAL_CARDS
-from src.kernel.sampler import sample_round_hands
-from src.kernel.table import Sequences
+from src.engine import (
+    ANTES,
+    TEAM_0_METAL_CARDS,
+    TEAM_1_METAL_CARDS,
+    BettingAction,
+    GameState,
+    Phase,
+    RoundAction,
+    RoundRecord,
+    Team,
+    apply,
+    initial_state,
+    terminal_returns,
+)
+from src.kernel import Sequences, sample_round_hands
 from src.solver.robust import RobustSolver, betting_policy
 
-WIN_DIGIT = {(game.Team.ZERO, False): 0, (game.Team.ZERO, True): 1, (game.Team.ONE, False): 2, (game.Team.ONE, True): 3}
+WIN_DIGIT = {(Team.ZERO, False): 0, (Team.ZERO, True): 1, (Team.ONE, False): 2, (Team.ONE, True): 3}
 
 
-def record_digit(record: game.RoundRecord) -> int:
+def record_digit(record: RoundRecord) -> int:
     """Base-6 digit of a completed round as the lower players see it."""
-    if record.actions and record.actions[-1][1].action is game.RoundAction.Fold:
+    if record.actions and record.actions[-1][1].action is RoundAction.Fold:
         return 5
     if record.winner is None:
         return 4
     return WIN_DIGIT[(record.winner, record.calamity)]
 
 
-def slot_action(slot: int, to_call: int) -> game.BettingAction:
+def slot_action(slot: int, to_call: int) -> BettingAction:
     """The engine action of DAG action ``slot`` (check or fold, call, raises in order)."""
     if slot == 0:
-        return game.BettingAction(game.RoundAction.Check if to_call == 0 else game.RoundAction.Fold)
+        return BettingAction(RoundAction.Check if to_call == 0 else RoundAction.Fold)
     if to_call:
-        return game.BettingAction(game.RoundAction.Call) if slot == 1 else game.BettingAction(game.RoundAction.Raise, slot - 1)
-    return game.BettingAction(game.RoundAction.Raise, slot)
+        return BettingAction(RoundAction.Call) if slot == 1 else BettingAction(RoundAction.Raise, slot - 1)
+    return BettingAction(RoundAction.Raise, slot)
 
 
 class Policy:
@@ -54,7 +63,7 @@ class Policy:
         self.subtrees: OrderedDict[tuple, tuple] = OrderedDict()
         self.round_five: OrderedDict[tuple, tuple] = OrderedDict()
 
-    def public(self, state: game.GameState) -> tuple[int, tuple, int]:
+    def public(self, state: GameState) -> tuple[int, tuple, int]:
         """``(round, number prefix, class code)`` of the completed rounds."""
         prefix = tuple(record.chosen_metal_cards for record in state.history)
         code = 0
@@ -96,9 +105,9 @@ class Policy:
             return self.solver.kept_strategies[prefix]
         return self._subtree(prefix)[2]
 
-    def number(self, state: game.GameState, rng: np.random.Generator) -> int:
+    def number(self, state: GameState, rng: np.random.Generator) -> int:
         r, prefix, code = self.public(state)
-        team = 0 if state.phase is game.Phase.NUMBER_CHOICE_0 else 1
+        team = 0 if state.phase is Phase.NUMBER_CHOICE_0 else 1
         if r == ANTES.index(ANTES[-1]):
             return state.lower[team].remaining_metal_cards[0]
         rows, cols, chips, x_lo, y_lo, x_hi, y_hi = self.strategies(prefix, r)
@@ -112,7 +121,7 @@ class Policy:
             options = cols
         return int(options[rng.choice(len(options), p=probabilities / probabilities.sum())])
 
-    def betting(self, state: game.GameState) -> game.BettingAction:
+    def betting(self, state: GameState) -> BettingAction:
         r, prefix, code = self.public(state)
         pair = state.round.chosen_metal_cards
         full = prefix + (pair,)
@@ -138,22 +147,22 @@ class Policy:
 def play_game(policies: tuple[Policy, Policy], seed: int, index: int) -> tuple[float, tuple]:
     """One game through the engine; return Team 0's utility and the number sequence played."""
     rng = np.random.default_rng([seed, index])
-    state = game.initial_state()
+    state = initial_state()
     draw = 0
-    while state.phase is not game.Phase.TERMINAL:
-        if state.phase is game.Phase.NUMBER_CHOICE_0:
-            state = game.apply(state, policies[0].number(state, rng))
-        elif state.phase is game.Phase.NUMBER_CHOICE_1:
-            state = game.apply(state, policies[1].number(state, rng))
-        elif state.phase is game.Phase.UPPER_CHANCE:
+    while state.phase is not Phase.TERMINAL:
+        if state.phase is Phase.NUMBER_CHOICE_0:
+            state = apply(state, policies[0].number(state, rng))
+        elif state.phase is Phase.NUMBER_CHOICE_1:
+            state = apply(state, policies[1].number(state, rng))
+        elif state.phase is Phase.UPPER_CHANCE:
             a, b = state.round.chosen_metal_cards
             _, _, hand_0, hand_1 = sample_round_hands(state.available_deck_mask, a, b, seed, index * 16 + draw)
             draw += 1
-            state = game.apply(state, (hand_0, hand_1))
+            state = apply(state, (hand_0, hand_1))
         else:
             actor = int(state.round.betting.actor)
-            state = game.apply(state, policies[actor].betting(state))
-    return game.terminal_returns(state)[0], tuple(record.chosen_metal_cards for record in state.history)
+            state = apply(state, policies[actor].betting(state))
+    return terminal_returns(state)[0], tuple(record.chosen_metal_cards for record in state.history)
 
 
 def sequence_reach(solver: RobustSolver, sequences: Sequences, games: int, seed: int) -> tuple[np.ndarray, dict]:

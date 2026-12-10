@@ -40,7 +40,6 @@ def test_census(table: m.ProfileTable) -> None:
         assert per_ttd[t] == 241 - t
     for t in range(241, 301):
         assert per_ttd[t] == 0
-    # normative order: TTD ascending, ST ascending inside each TTD
     order = np.lexsort((table.st[:ALIVE], table.ttd[:ALIVE]))
     assert np.array_equal(order, np.arange(ALIVE))
 
@@ -53,9 +52,9 @@ def test_spot_ids(table: m.ProfileTable) -> None:
     assert m.profile(0, 0, table) == 0
     assert m.profile(240, 0, table) == 16951
     assert m.profile(299, 0, table) == 17010
-    assert m.profile(240, 300, table) == 16951  # dead: TTD discarded
+    assert m.profile(240, 300, table) == 16951
     with pytest.raises(IndexError):
-        m.profile(5, 30, table)  # alive TTD in 1..59 is off-domain
+        m.profile(5, 30, table)
 
 
 def test_phi_and_buckets(table: m.ProfileTable) -> None:
@@ -76,19 +75,18 @@ def test_phi_and_buckets(table: m.ProfileTable) -> None:
 
 
 def test_succ_runs(table: m.ProfileTable) -> None:
+    """Each success-children row runs through consecutive alive ids, then
+    consecutive dead ids, then WIN. A child grows the parent's ST by the lag and
+    keeps its TTD when alive; WIN comes exactly when the ST reaches 300."""
     succ = table.success_children
-    assert np.array_equal(succ[0], np.arange(1, 61))  # (0,0): every lag survives
-    assert np.array_equal(
-        succ[239], np.arange(16951, 17011)
-    )  # (239,0): every lag lands dead
-    assert (succ[17010] == m.WIN).all()  # (299, dead): every lag hits capacity
-    # every row: [consecutive alive ids][consecutive dead ids][WIN...]
+    assert np.array_equal(succ[0], np.arange(1, 61))
+    assert np.array_equal(succ[239], np.arange(16951, 17011))
+    assert (succ[17010] == m.WIN).all()
     kind = np.where(succ < ALIVE, 0, np.where(succ < N, 1, 2))
     assert (np.diff(kind, axis=1) >= 0).all()
     same = (kind[:, 1:] == kind[:, :-1]) & (kind[:, 1:] != 2)
     assert (np.diff(succ, axis=1)[same] == 1).all()
-    assert (kind[~table.alive] >= 1).all()  # dead profiles never have alive children
-    # a child is the parent grown by lag, with the same TTD when alive
+    assert (kind[~table.alive] >= 1).all()
     lag = np.arange(1, 61)
     valid = succ != m.WIN
     assert (table.st[succ[valid]] == (table.st[:, None] + lag)[valid]).all()
@@ -97,24 +95,22 @@ def test_succ_runs(table: m.ProfileTable) -> None:
         table.ttd[succ[alive_child]]
         == np.broadcast_to(table.ttd[:, None], succ.shape)[alive_child]
     ).all()
-    # WIN exactly when grown >= 300
     assert np.array_equal(succ == m.WIN, (table.st[:, None] + lag) >= 300)
 
 
 def test_fail_and_rev(table: m.ProfileTable) -> None:
+    """A failed check revives an alive Checker at ST 0 with TTD t + s + 60, or
+    sends it to the dead sentinel at ST 0 when that TTD cannot survive."""
     p = m.profile(0, 0, table)
     assert table.fail_child[p] == 240
     assert table.rev[p] == pytest.approx(0.95)
     p = m.profile(180, 60, table)
-    assert (
-        table.fail_child[p] == ALIVE
-    )  # t' = 300 cannot survive: dead sentinel at ST 0
+    assert table.fail_child[p] == ALIVE
     assert table.rev[p] == pytest.approx(0.178125)
     assert (table.fail_child[~table.alive] == m.WIN).all()
     assert (table.rev[~table.alive] == 0.0).all()
     assert (table.rev[table.alive] > 0.0).all()
     assert (table.rev[table.alive] <= 0.95).all()
-    # alive fail-children are revived at ST 0 with TTD = t + s + 60
     fc = table.fail_child[table.alive]
     alive_fc = fc < ALIVE
     assert (table.st[fc[alive_fc]] == 0).all()
@@ -132,8 +128,9 @@ def test_potential_strictly_increases(table: m.ProfileTable) -> None:
 
 
 def test_layer_census(table: m.ProfileTable) -> None:
+    """Layer P holds the sum over a of |bucket[a]| * |bucket[P - a]| classes."""
     sizes = np.array([len(b) for b in table.bucket], dtype=np.int64)
-    count = np.convolve(sizes, sizes)  # count[P] = sum_a sizes[a] * sizes[P - a]
+    count = np.convolve(sizes, sizes)
     assert count.size == 1201
     assert count.sum() == 289_374_121
     assert count[:601].sum() == 283_297_201
@@ -208,6 +205,8 @@ def test_scalar_bounds_bracket_lp_value() -> None:
 
 
 def test_rungs_return_certifying_strategies() -> None:
+    """Each rung's Dropper mix attains its maximin and its Checker mix attains its
+    minimax; the equalizer's Dropper mix mirrors its Checker mix."""
     rng = np.random.default_rng(8)
     success, failed = structured_batch(rng, 40)
     success[0] = 0.5
@@ -229,18 +228,12 @@ def test_rungs_return_certifying_strategies() -> None:
             assert res.check.min() >= 0
             assert res.drop.sum() == pytest.approx(1)
             assert res.check.sum() == pytest.approx(1)
-            assert (res.drop @ matrix).min() == pytest.approx(
-                res.maximin, abs=1e-12
-            )  # L from the Dropper's mix
-            assert (matrix @ res.check).max() == pytest.approx(
-                res.minimax, abs=1e-12
-            )  # U from the Checker's mix
+            assert (res.drop @ matrix).min() == pytest.approx(res.maximin, abs=1e-12)
+            assert (matrix @ res.check).max() == pytest.approx(res.minimax, abs=1e-12)
             if res.kind == m.SUPPORT:
-                assert np.array_equal(res.drop, res.check[::-1])  # the mirror pair
+                assert np.array_equal(res.drop, res.check[::-1])
 
 
-# ---- frozen rules (ported from the retired src/dth solver contract)
-# ------------------------------
 def test_frozen_revival_surface_and_inclusive_dose_threshold(
     table: m.ProfileTable,
 ) -> None:
@@ -248,9 +241,7 @@ def test_frozen_revival_surface_and_inclusive_dose_threshold(
     assert m.revival_probability(0, 60) == pytest.approx(0.95 * 0.75)
     assert m.revival_probability(239, 0) == pytest.approx(0.95 / 240.0)
     assert m.revival_probability(240, 0) == 0.0
-    assert (
-        table.fail_child[m.profile(240, 0, table)] == m.WIN
-    )  # a failed check at ST 240 is fatal
+    assert table.fail_child[m.profile(240, 0, table)] == m.WIN
 
 
 def test_resulting_total_ttd_of_300_stays_revival_eligible(
@@ -258,9 +249,7 @@ def test_resulting_total_ttd_of_300_stays_revival_eligible(
 ) -> None:
     p = m.profile(0, 240, table)
     assert table.rev[p] == m.revival_probability(0, 240) > 0.0
-    assert (
-        table.fail_child[p] == m.profile(0, 300, table) == ALIVE
-    )  # revived at ST 0 with TTD 300
+    assert table.fail_child[p] == m.profile(0, 300, table) == ALIVE
 
 
 def test_resulting_total_ttd_above_300_is_fatal(table: m.ProfileTable) -> None:
@@ -269,19 +258,15 @@ def test_resulting_total_ttd_above_300_is_fatal(table: m.ProfileTable) -> None:
 
 
 def test_successful_check_dumps_at_the_cylinder_cap(table: m.ProfileTable) -> None:
+    """ST 299 stays live; a successful check that brings ST to 300 or more,
+    including by a 60-second lag, dumps the cylinder."""
     p = m.profile(298, 0, table)
-    assert table.success_children[p, 0] == m.profile(299, 0, table)  # ST 299 stays live
-    assert table.success_children[p, 1] == m.WIN  # exactly 300 dumps
-    assert (
-        table.success_children[m.profile(299, 0, table)] == m.WIN
-    ).all()  # above 300 dumps
-    assert (
-        table.success_children[m.profile(240, 0, table), 59] == m.WIN
-    )  # exactly 300 by a 60-second lag
+    assert table.success_children[p, 0] == m.profile(299, 0, table)
+    assert table.success_children[p, 1] == m.WIN
+    assert (table.success_children[m.profile(299, 0, table)] == m.WIN).all()
+    assert table.success_children[m.profile(240, 0, table), 59] == m.WIN
 
 
-# ---- Table and Stage
-# ---------------------------------------------------------------------------
 class _Values:
     """Stands in for V: every class reads `value`."""
 
@@ -310,11 +295,13 @@ def test_table_rejects_malformed_states(table: m.ProfileTable, state: tuple) -> 
 
 
 def test_table_rejects_an_alive_ttd_below_60(table: m.ProfileTable) -> None:
+    """An alive TTD in 1..59 is off-domain; a dead profile's TTD collapses to its
+    sentinel."""
     with pytest.raises(LookupError, match="off-domain"):
         m.Table(cast("np.ndarray", _Values()), table).value((5, 30, 0, 0))
     assert (
         m.Table(cast("np.ndarray", _Values(0.5)), table).value((250, 30, 0, 0)) == 0.5
-    )  # a dead TTD collapses to its sentinel
+    )
 
 
 def test_stage_is_the_certified_full_matrix(
@@ -379,10 +366,12 @@ def test_open_fails_closed_on_the_wrong_shape(tmp_path: Path) -> None:
 def test_open_fails_closed_on_the_anchors_and_the_rechecks(
     tmp_path: Path, table: m.ProfileTable
 ) -> None:
+    """A new zero-filled table fails the anchors. With the anchors written, the
+    recheck still fails because class 0's children read 0.0."""
     path = tmp_path / "V.npy"
     values = np.lib.format.open_memmap(
         path, mode="w+", dtype=np.float64, shape=(N, N + 1)
-    )  # sparse: reads 0.0
+    )
     del values
     with pytest.raises(ValueError, match="anchors"):
         m.Table.open(path)
@@ -393,7 +382,7 @@ def test_open_fails_closed_on_the_anchors_and_the_rechecks(
     del values
     assert m.Table.open(path).value((0, 0, 0, 0)) == m.ANCHORS[0][1]
     with pytest.raises(ValueError, match="recheck"):
-        m.Table.open(path, rechecks=1)  # class 0's children read 0.0
+        m.Table.open(path, rechecks=1)
     path.unlink()
 
 

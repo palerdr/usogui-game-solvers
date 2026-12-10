@@ -3,12 +3,6 @@ import Formal.DTH.Rules
 /-!
 # Accumulated error of a certified sweep (paper §5)
 
-The solver stores one number `V̂ x` per class. The number comes from a stage
-matrix built from the stored child numbers `V̂`, not from the exact `V`.
-Each stored number lies within `δ` of the value of its own stage matrix: a
-certified saddle gap of at most `1e-6` with a stored midpoint gives
-`δ = 5e-7` (`MatrixGame.abs_midpoint_sub_value_le`).
-
 The paper claims `|V̂ - V| ≤ (1201 - Φ) · 5e-7`. This module proves it for any
 `δ ≥ 0`: a child error `e` moves every stage payoff by at most `e`, because
 `S = -V(child)` and `F = 1 - p - p V(child)` with `0 ≤ p ≤ 1`; the value is
@@ -52,7 +46,6 @@ theorem abs_sub_V_le (Vhat : State → ℝ) {δ : ℝ} (hδ : 0 ≤ δ)
   induction hm : 1201 - phi x using Nat.strong_induction_on generalizing x with
   | _ k ih =>
   have hphi := phi_le x
-  -- every child sits on a higher layer, so its error is at most `(1200 - Φ(x)) δ`
   have hchild : ∀ y, phi x < phi y → |Vhat y - V y| ≤ ((1200 - phi x : ℕ) : ℝ) * δ := by
     intro y hy
     have hy' := phi_le y

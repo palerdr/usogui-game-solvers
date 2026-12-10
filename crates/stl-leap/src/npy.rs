@@ -66,7 +66,7 @@ fn header<T: Element>(shape: &[usize]) -> Vec<u8> {
         "{{'descr': '{}', 'fortran_order': False, 'shape': {dims}, }}",
         T::DESCR
     );
-    // numpy leaves room for the first axis to grow to 21 digits.
+    // constraint: numpy pads the header so that the first axis can grow to 21 digits.
     text.push_str(&" ".repeat(21 - shape[0].to_string().len()));
     let padding = 64 - (MAGIC.len() + 2 + text.len() + 1) % 64;
     text.push_str(&" ".repeat(padding));
@@ -195,7 +195,6 @@ mod tests {
 
     #[test]
     fn headers_match_numpy() {
-        // numpy 2.5 writes these two headers for the shapes of an H table and a packed bitmap.
         let dense = header::<f64>(&[17011, 17012]);
         assert_eq!(dense.len(), 128);
         assert!(dense.starts_with(b"\x93NUMPY\x01\x00\x76\x00{'descr': '<f8', 'fortran_order': False, 'shape': (17011, 17012), }"));

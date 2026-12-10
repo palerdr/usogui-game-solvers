@@ -8,10 +8,10 @@ Toshio Sako; revival probabilities are explicit modeling choices.
 
 | Home | Reason it exists |
 | --- | --- |
-| `src/stl/game.py` | The live referee and action legality |
-| `src/stl/dth.py`, `dth_kernel.py` | Read/certify a DTH stage; build the complete table with numba |
-| `src/stl/leap.py`, `leap_kernel.py` | Build, audit, and read the public leap table; frozen numerical kernel |
-| `src/stl/hal.py` | Exact equilibrium and the selected Translated opponent model |
+| `src/stl/game/` | The live referee and action legality |
+| `src/stl/dth/`, `dth_kernel/` | Read/certify a DTH stage; build the complete table with numba |
+| `src/stl/leap/`, `leap_kernel/` | Build, audit, and read the public leap table; frozen numerical kernel |
+| `src/stl/hal/` | Exact equilibrium and the selected Translated opponent model |
 | `src/stl/server/` | Sessions, HTTP routes, hosted persistence, and deployment |
 | `src/stl/__main__.py` | The four commands: `dth`, `leap`, `serve`, `deploy` |
 | `web/` | Browser UI, tests, and the ten committed character frames |
@@ -19,7 +19,9 @@ Toshio Sako; revival probabilities are explicit modeling choices.
 | [`src/bend/`](src/bend/README.md) | Bend solver for the complete pure-DTH table |
 | `src/c/` | Retired C recurrence source, retained as native work; no live caller |
 | `src/lean/` | Mathematical proofs and `CLAIMS.md`; source citations refer to `938fb25` |
-| `tests/` | Tests mirror the Python modules; golden data pins numerical and Hal behavior |
+| `src/stl/*/tests/` | The tests of each feature; golden data pins numerical and Hal behavior |
+| `src/stl/tests/` | Test helpers that the tests of several features share |
+| `tests/` | Tests of the four commands |
 | `docs/` | [Rules](docs/RULES.md), [DTH](docs/DTH.md), [leap](docs/LEAP.md), [Hal](docs/HAL.md), [gameplay](docs/GAMEPLAY.md), papers, and source evidence |
 | `artifacts/` (ignored) | DTH and leap tables, native reference tables, and deployment bundle |
 
@@ -101,7 +103,7 @@ rebuild the prepared bundle for production and add bytecode again:
 ```sh
 npx vercel pull --cwd artifacts/vercel --environment=production --yes
 npx vercel build --cwd artifacts/vercel --prod --yes
-uv run --isolated --locked --python 3.13 python -c 'from stl.server.deploy import BUNDLE, add_bytecode; print(add_bytecode(BUNDLE))'
+uv run --isolated --locked --python 3.13 python -c 'from stl.server import BUNDLE, add_bytecode; print(add_bytecode(BUNDLE))'
 npx vercel deploy --cwd artifacts/vercel --prebuilt --archive=tgz --prod --skip-domain
 ```
 
@@ -122,7 +124,7 @@ sessions once the replacement deploy serves them.
 
 ```sh
 uv run pytest -n 8
-uv run --isolated --locked --python 3.13 pytest tests/server -n 0
+uv run --isolated --locked --python 3.13 pytest src/stl/server/tests -n 0
 npm --prefix web run typecheck
 npm --prefix web test
 npm --prefix web run build
@@ -140,12 +142,15 @@ iteration shortcut. Tests requiring the real artifacts skip if those files
 are absent; release verification must include them. After numerical edits,
 rebuild DTH into a separate path and compare its complete SHA-256, run the
 leap golden fixture, and recertify all 16 Figure 3 records. Never weaken an
-assertion checking surviving behavior. `leap_kernel.py` is byte-frozen.
+assertion checking surviving behavior. `src/stl/leap_kernel/__init__.py` is
+byte-frozen.
 
 ## Design decisions
 
-One flat Python package follows the domain names. The server is a subpackage
-because sessions, routes, persistence, and deployment form one larger domain.
+Each domain name is a feature package of `stl` that holds its code in
+`__init__.py` and its tests in `tests/`. Code outside a feature imports it
+through that `__init__.py`. The server feature holds several modules because
+sessions, routes, persistence, and deployment form one larger domain.
 DTH's scalar reader is separate from its numba sweep so hosted requests load
 neither numba nor training libraries. No Python package imports a native peer.
 

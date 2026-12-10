@@ -3,12 +3,11 @@
 table.
 
 The rules, the profile table and the class encoding define the 289,374,121 state
-classes. Rungs 1-3 certify
-one class at the 1e-6 saddle gap, and recheck and the six anchors check a finished
-table. Table opens the
-V.npy that dth_kernel writes, and Stage is one certified stage game read from it. This
-module needs numpy and
-scipy only, so the hosted game opens the table without numba. The recipe is docs/DTH.md.
+classes. Rungs 1-3 certify one class at the 1e-6 saddle gap, and recheck and the
+six anchors check a finished table. Table opens the V.npy that dth_kernel writes,
+and Stage is one certified stage game read from it. This module needs numpy and
+scipy only, so the hosted game opens the table without numba. The recipe is
+docs/DTH.md.
 """
 
 from __future__ import annotations
@@ -20,29 +19,26 @@ from typing import cast
 import numpy as np
 from scipy.optimize import linprog
 
-# rules and sizes
-MAX_ST = 299  # squandered time 0..299
-MAX_TTD = 300  # accrued toxin time 0..300
-CAPACITY = 300  # a successful check that grows ST to >= CAPACITY wins for the mover
-DOSE = 60  # toxin time taken on a failed check
-LAGS = 60  # actions 1..60; a successful check elapses lag = c - d + 1 seconds
-N_ALIVE = 16711  # alive profiles: ids 0..16710 in the normative order
-N_DEAD = 300  # dead sentinels: id N_ALIVE + st
-N = N_ALIVE + N_DEAD  # 17011 profiles
-CLASSES = N * N  # 289,374,121 state classes; class (pc, pd) is V[pc, pd]
-WIN = N  # child column meaning "the mover wins": V[:, WIN] == -1.0, so -V reads +1
-DEAD_PHI = 301  # potential offset (and stored TTD) of a dead profile
-MAX_PHI = MAX_ST + DEAD_PHI  # profile potential 0..600
-MAX_LAYER = 2 * MAX_PHI  # class potential 0..1200
-MAX_SADDLE_GAP = 1e-6  # the certificate gate
-PURE, SUPPORT, LP = 0, 1, 2  # solver rungs, stored in K
-UNSOLVED = 255  # K sentinel; V uses NaN
-RECHECK_SAMPLES = 1200  # classes re-derived independently in finalize
-DEFAULT_PATH = (
-    Path(__file__).resolve().parents[2] / "artifacts" / "dth" / "V.npy"
-)  # gitignored
+MAX_ST = 299
+MAX_TTD = 300
+CAPACITY = 300
+DOSE = 60
+LAGS = 60
+N_ALIVE = 16711
+N_DEAD = 300
+N = N_ALIVE + N_DEAD
+CLASSES = N * N
+WIN = N
+DEAD_PHI = 301
+MAX_PHI = MAX_ST + DEAD_PHI
+MAX_LAYER = 2 * MAX_PHI
+MAX_SADDLE_GAP = 1e-6
+PURE, SUPPORT, LP = 0, 1, 2
+UNSOLVED = 255
+RECHECK_SAMPLES = 1200
+DEFAULT_PATH = Path(__file__).resolve().parents[3] / "artifacts" / "dth" / "V.npy"
 
-ANCHORS = [  # ((s_c, t_c, s_d, t_d), certified value), DTH.md section 6
+ANCHORS = [
     ((0, 0, 0, 0), 0.08985007280951046),
     ((240, 0, 240, 0), 0.3372132166291093),
     ((10, 60, 200, 0), -0.7944428916469297),
@@ -54,39 +50,43 @@ ANCHORS = [  # ((s_c, t_c, s_d, t_d), certified value), DTH.md section 6
 
 @dataclass
 class ProfileTable:
-    alive_id: (
-        np.ndarray
-    )  # (MAX_ST + 1, MAX_TTD + 1) int32; -1 where not alive / off-domain
-    st: np.ndarray  # (N,) int32
-    ttd: np.ndarray  # (N,) int32; DEAD_PHI for dead profiles
-    alive: np.ndarray  # (N,) bool
-    phi: np.ndarray  # (N,) int32 = st + ttd
-    rev: np.ndarray  # (N,) float64 revival probability (0 for dead)
-    fail_child: np.ndarray  # (N,) int32; failed-check child id, or WIN
-    success_children: np.ndarray  # (N, LAGS) int32; [p, lag - 1] = child id, or WIN
-    bucket: list[
-        np.ndarray
-    ]  # MAX_PHI + 1 int32 arrays; bucket[v] = ascending ids with phi == v
+    """The rule tables of DTH.md 4.1, indexed by profile id.
+
+    ``alive_id[s, t]`` is -1 off the alive domain. A dead profile stores DEAD_PHI
+    as its ``ttd`` and 0 as its ``rev``. ``phi`` is ``st + ttd``.
+    ``success_children[p, lag - 1]`` and ``fail_child[p]`` hold a child id or WIN.
+    ``bucket[v]`` lists the ids with ``phi == v`` in ascending order.
+    """
+
+    alive_id: np.ndarray
+    st: np.ndarray
+    ttd: np.ndarray
+    alive: np.ndarray
+    phi: np.ndarray
+    rev: np.ndarray
+    fail_child: np.ndarray
+    success_children: np.ndarray
+    bucket: list[np.ndarray]
 
 
 @dataclass
 class SolveResult:
-    maximin: (
-        float  # lower bound on the value: the Checker's best reply to the Dropper's mix
-    )
-    minimax: (
-        float  # upper bound on the value: the Dropper's best reply to the Checker's mix
-    )
-    kind: int  # PURE / SUPPORT / LP
-    drop: np.ndarray | None = (
-        None  # the certifying Dropper mix (rows), when the rung produced one
-    )
-    check: np.ndarray | None = None  # the certifying Checker mix (columns)
+    """One rung's certificate for one class.
+
+    ``maximin`` is the Checker's best reply to the Dropper mix ``drop``, a lower
+    bound on the value. ``minimax`` is the Dropper's best reply to the Checker mix
+    ``check``, an upper bound. ``kind`` is PURE, SUPPORT or LP. ``value`` is the
+    certificate midpoint, or None when the class is uncertified.
+    """
+
+    maximin: float
+    minimax: float
+    kind: int
+    drop: np.ndarray | None = None
+    check: np.ndarray | None = None
     saddle_gap: float = field(init=False)
     certified: bool = field(init=False)
-    value: float | None = field(
-        init=False
-    )  # the certificate midpoint; None when uncertified
+    value: float | None = field(init=False)
 
     def __post_init__(self) -> None:
         self.maximin = float(self.maximin)
@@ -98,7 +98,6 @@ class SolveResult:
         self.value = 0.5 * (self.maximin + self.minimax) if self.certified else None
 
 
-# profile tables
 def survives_injection(s: int, t: int) -> bool:
     dose = s + DOSE
     return dose <= MAX_ST and dose + t <= MAX_TTD
@@ -208,7 +207,6 @@ def decode_class(c: int | np.integer) -> tuple[int, int]:
     return divmod(int(c), N)
 
 
-# values
 def class_values(
     pc: int | np.integer,
     pd: int,
@@ -233,9 +231,7 @@ def class_values(
     return s, float(f)
 
 
-# solver ladder, scalar (the oracle: tests, the finalize recheck, and Table.stage)
 def _M_dot(s: np.ndarray, f: float, q: np.ndarray) -> np.ndarray:
-    # (M q)[i] = f * sum_{j<i} q[j] + sum_{k>=i} s[k-i] q[k]
     n = len(q)
     Mq = np.zeros(n)
     Mq[1:] = f * np.cumsum(q)[:-1]
@@ -245,8 +241,6 @@ def _M_dot(s: np.ndarray, f: float, q: np.ndarray) -> np.ndarray:
 
 
 def full_matrix(s: np.ndarray, f: float) -> np.ndarray:
-    # M[d, c] = s[c - d] when c >= d (successful check with lag c - d + 1), else f
-    # (failed check)
     n = len(s)
     g = np.arange(n)[None, :] - np.arange(n)[:, None]
     return np.where(g >= 0, s[g.clip(min=0)], f)
@@ -320,8 +314,6 @@ def try_rung3(s: np.ndarray, f: float) -> SolveResult:
     s, f = np.asarray(s, dtype=float), float(f)
     n = len(s)
     M = full_matrix(s, f)
-    # maximize v  s.t.  M^T p >= v * 1,  sum(p) = 1,  p >= 0   (the Dropper's mix p; q
-    # from the duals)
     c = np.zeros(n + 1)
     c[n] = -1.0
     A_ub = np.hstack([-M.T, np.ones((n, 1))])
@@ -377,7 +369,6 @@ def solve_class(s: np.ndarray, f: float) -> SolveResult:
     return res
 
 
-# checks on a finished table
 def recheck(c: int | np.integer, V: np.ndarray, table: ProfileTable) -> SolveResult:
     """Re-derive one class from its stored children with the scalar ladder (DTH.md
     4.10)."""
@@ -402,18 +393,23 @@ def verify_anchors(
     return out
 
 
-# the finished table
 @dataclass(frozen=True)
 class Stage:
     """One certified stage game: Dropper rows, Checker columns, values from the
-    Dropper's side."""
+    Dropper's side.
 
-    state: tuple[int, int, int, int]  # (s_c, t_c, s_d, t_d), Checker first
-    value: float  # the stored value V[pc, pd]
-    matrix: np.ndarray  # M[d, c] for seconds d, c in 1..60, read-only
-    drop: np.ndarray  # a certified Dropper mix over seconds 1..60, read-only
-    check: np.ndarray  # a certified Checker mix over seconds 1..60, read-only
-    gap: float  # max(M check) - min(drop M), at most MAX_SADDLE_GAP
+    ``state`` is ``(s_c, t_c, s_d, t_d)``, Checker first, and ``value`` is the
+    stored V[pc, pd]. ``matrix[d, c]``, ``drop`` and ``check`` index seconds 1..60
+    and are read-only. ``gap`` is ``max(M check) - min(drop M)``, at most
+    MAX_SADDLE_GAP.
+    """
+
+    state: tuple[int, int, int, int]
+    value: float
+    matrix: np.ndarray
+    drop: np.ndarray
+    check: np.ndarray
+    gap: float
 
 
 class Table:

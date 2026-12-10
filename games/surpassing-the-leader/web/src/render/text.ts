@@ -1,8 +1,3 @@
-// Player-facing wording, kept close to the terminal interface so a player
-// moving between the two surfaces reads the same game. Each line opens with
-// a capital, since every line stands alone on the result screen. Pure
-// functions only; every number here arrives from the server-owned referee.
-
 import type { Leaderboard, OutcomeResult, OutcomeView, Tally } from "../types";
 
 /**

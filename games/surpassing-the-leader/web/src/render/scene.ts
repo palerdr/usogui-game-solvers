@@ -1,11 +1,3 @@
-// The staged scene, after docs/game-sources/reference-art/panels/stl1.jpg: the
-// seated player on the left, Yakou standing at the centre, the Dropper on the
-// right. Roles swap between halves, so the two players trade places while Yakou
-// never moves.
-//
-// Constants are taken from the retired terminal TUI (src/terminal/tui.py at
-// 938fb25).
-
 import type { Snapshot } from "../types";
 import { humanWon, playerForRole } from "./identity";
 import { type Character, type Pose, frame } from "./sprites";
@@ -51,7 +43,6 @@ function figures(snapshot: Snapshot): Figure[] {
   const checker = playerForRole(snapshot, "checker");
   const dropper = playerForRole(snapshot, "dropper");
   return [
-    // The Checker sits with his back to the drop: he must not watch for it.
     { character: checker.character, pose: "seated", flip: false },
     { character: "yakou", pose: "idle", flip: false },
     { character: dropper.character, pose: "dropping", flip: false },
@@ -73,7 +64,6 @@ function placeholder(
   width: number,
   height: number,
 ): void {
-  // Same graceful degradation the terminal has when art is absent.
   ctx.strokeStyle = "#333333";
   ctx.strokeRect(x, top, width, height);
   ctx.fillStyle = "#777777";
@@ -137,7 +127,6 @@ export function drawScene(
   width: number,
   height: number,
   snapshot: Snapshot,
-  elapsedMs: number,
 ): void {
   clear(ctx, width, height);
 
@@ -145,11 +134,6 @@ export function drawScene(
   const floor = height * FLOOR;
   const gutter = width * GUTTER;
   const cast = figures(snapshot);
-
-  // Every figure holds one still. The terminal cycles Yakou's idle sheet, but
-  // its four frames are four separate drawings, each re-centred on the shared
-  // canvas, so on a screen the cycle read as the referee twitching.
-  void elapsedMs;
 
   const drawn = cast.map((figure) => {
     const image =

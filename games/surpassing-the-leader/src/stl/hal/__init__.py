@@ -4,13 +4,10 @@
 Exact Hal plays the certified DTH equilibrium from ``stl.dth.Table``.
 Translated Hal, the production opponent, forecasts the human from public
 reveals and plays a best response in the exact stage matrix. In the leap
-window it plays the exact policy. Its opponent evidence dumps to a bounded
-JSON checkpoint, which the hosted server stores between games.
+window it plays the exact policy.
 
 ``make_hal(kind, table)`` builds either one. A provider returns a policy over
 literal seconds; ``stl.server.session.PolicyDrivenAgent`` masks and samples it.
-The other opponent models of the Hal study are in git history; docs/HAL.md
-lists them.
 """
 
 from __future__ import annotations
@@ -1194,9 +1191,6 @@ class TranslatedHalOpponentModel(PerfectHalOpponentModel):
         self._last_self = int(self_action)
 
 
-# The 13 values that the translated-Hal study selected (candidate
-# "offset_slow"). Before this module they lived in
-# src/arena/config/translated_hal_v1_selection.json.
 TRANSLATED_HAL_V1 = TranslatedHalConfig(
     action_count=60,
     prior_strength=0.02,

@@ -1,16 +1,12 @@
 """The entry table: counts keyed by number prefix and public class prefix.
 
-A kernel entry is ``(h, a, b)``: the numbers and result classes of the rounds
-played so far and the next pair. The sampler produces counts per number
-sequence and revealed class prefix; the same entry receives samples from every
-sequence that extends its number prefix, and a hidden class (a fold) pools the
-five revealed classes at that position. This module owns both aggregations.
-
-Round ``r`` (0-based) has one dense array of shape
-``(number prefixes of length r + 1, 6 ** r, 6)``: axis 1 is the class prefix in
-base 6 with digits ``0..4`` for ``W0, W0c, W1, W1c, N`` and ``5`` for hidden;
-axis 2 is the class count. Rounds 1 to 4 hold the 21,904,800 entries the
-solver reads; round 0 is exact and kept only for parity.
+A kernel entry ``(h, a, b)`` receives samples from every sequence that extends
+its number prefix, and a hidden class (a fold) pools the five revealed classes
+at that position; this module owns both aggregations. Round ``r`` (0-based) is
+one array of shape ``(number prefixes of length r + 1, 6 ** r, 6)``: axis 1 is
+the class prefix in base 6 with digits ``0..4`` for ``W0, W0c, W1, W1c, N`` and
+``5`` for hidden, and axis 2 is the class count. Round 0 is exact and kept only
+for parity.
 """
 
 from __future__ import annotations
@@ -19,7 +15,7 @@ import itertools
 
 import numpy as np
 
-from src.engine.game import TEAM_0_METAL_CARDS, TEAM_1_METAL_CARDS
+from src.engine import TEAM_0_METAL_CARDS, TEAM_1_METAL_CARDS
 from src.kernel.confidence import boxes
 from src.kernel.sampler import CLASSES, DIGIT, ROUNDS, ROW_OFFSET
 

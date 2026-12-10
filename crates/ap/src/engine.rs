@@ -317,7 +317,8 @@ impl GameState {
             None => Team::One,
         };
         let mut next = self.clone();
-        if hands == [None, None] && !self.round.retry {
+        let double_no_rank = hands == [None, None];
+        if double_no_rank && !self.round.retry {
             next.round.retry = true;
             return Ok(next);
         }
@@ -330,8 +331,7 @@ impl GameState {
             actions: Vec::new(),
         });
         next.round.hands = Some(hands);
-        if hands == [None, None] {
-            // A double no-rank on a retry: the round ends with no judgement.
+        if double_no_rank {
             return Ok(next.settle(None, false));
         }
         next.deck &= !(hands[0].unwrap_or(0) | hands[1].unwrap_or(0));

@@ -25,7 +25,7 @@ depicted game, not a claim that every counterfactual is manga canon.
   five-card generation, and exact poker evaluation.
 - `src/engine/game.py` implements immutable number choice, upper chance, betting,
   shared-deck depletion, calamity, antes, and terminal utility.
-- `src/test/test_poker_math.py` exhaustively verifies all 2,598,960 five-card
+- `src/engine/tests/test_poker_math.py` exhaustively verifies all 2,598,960 five-card
   hands and all 7,462 poker strengths.
 - `src/exact/` contains a tiny exhaustive Air Poker fixture and a candidate
   alternating CFR+ reference.
@@ -44,7 +44,7 @@ work begins.
 ## Verify
 
 ```powershell
-.\.venv\Scripts\python.exe -B -m unittest discover -s src/test -v
+.\.venv\Scripts\python.exe -B -m unittest discover -s src -t . -v
 ruff check src
 git diff --check
 ```
@@ -54,7 +54,7 @@ every five-card hand.
 
 ## Solver boundary
 
-Solvers use only the public operations in `src.engine.game`:
+Solvers use only the public operations in `src.engine`:
 
 ```python
 initial_state(...)

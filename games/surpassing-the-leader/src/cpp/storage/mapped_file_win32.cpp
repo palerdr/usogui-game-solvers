@@ -110,7 +110,6 @@ void validate_mapping_size(const std::size_t byte_count) {
             throw_win32_error("could not map view of file", path, static_cast<int>(error));
         }
 
-        //return the mapped file
         MappedFile result;
         result.file_handle_ = file;
         result.mapping_handle_ = mapping;
@@ -183,7 +182,6 @@ void validate_mapping_size(const std::size_t byte_count) {
             throw_win32_error("could not map view of file", path, static_cast<int>(error));
         }
 
-        //return the mapped file
         MappedFile result;
         result.file_handle_ = file;
         result.mapping_handle_ = mapping;
@@ -222,12 +220,10 @@ void validate_mapping_size(const std::size_t byte_count) {
         file_handle_ = nullptr;
         byte_count_ = 0;
     }
-    //now the destructor can just call the close method
     MappedFile::~MappedFile() {
         close();
     }
 
-    //moving
     MappedFile::MappedFile(MappedFile&& other) noexcept
     : file_handle_(std::exchange(other.file_handle_, nullptr)),
       mapping_handle_(std::exchange(other.mapping_handle_, nullptr)),

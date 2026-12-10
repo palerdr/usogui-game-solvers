@@ -2,7 +2,6 @@ import Formal.Toeplitz.Equalizer
 
 /-!
 # Monotone success payoffs and the recurrence residue
-
 Conventions follow `Formal.Toeplitz.Equalizer`: the stage matrix is
 `toeplitz n s f` with 0-based indices, `M[d,c] = s[c-d]` for `d ≤ c` and `f`
 below the diagonal; the row player (Dropper) maximizes `p ⬝ᵥ (M *ᵥ q)`. The
@@ -10,31 +9,6 @@ weights are `weights s f`, with `r[0] = 1`; the kernel coefficients are
 `b[m] = (s[m-1] - s[m]) / (s[0] - f)`. All results hold over `ℝ`. The
 floating-point statements use an explicit abstract rounding model and never
 assert IEEE bit-level behavior.
-
-This file proves:
-
-* `nonneg_equalizer_saddle`: nonnegative weights give an exact saddle point
-  `(r / W, reverse(r) / W)` whose two equalized payoffs coincide with the value
-  (COMPACT-RUNG2-3, CPP-CODE-REC-2, CANONICAL-MG-7);
-* `weights_nonneg_of_monotone`: a nondecreasing `s` with `f > s[0]` gives
-  nonnegative weights (CRATES-KINK-1, STL-REC-2);
-* `value_eq_of_monotone`, `pureGap_eq_zero_of_monotone`: a nondecreasing `s`
-  with `f ≤ s[0]` is a pure saddle at `(0,0)` (CRATES-KINK-2);
-* `monotone_ladder`, `not_reachesResidue_of_monotone`,
-  `kinkIndex_isSome_of_reachesResidue`: in exact arithmetic a residue stage
-  needs a negative step (CRATES-KINK-2, STL-REC-2, CRATES-CRASH-4(b));
-* `kinkIndex_eq_none_iff`, `kinkIndex_eq_some`: the specification of
-  `kink_index` (CRATES-KINK-2);
-* `computedWeights_nonneg`: monotone rounding without overflow preserves the
-  sign of the weights (CRATES-KINK-1, STL-REC-2);
-* `crash_basis`, `crash_optimal`: the recurrence crash basis of the packing
-  LP is primal feasible iff dual feasible iff `r ≥ 0`, and then optimal with
-  `z = W` (CRATES-CRASH-4(a));
-* `overflow_counterexample`, `rounded_weights_overflow`: the stage
-  `s = (0,1,...,1)`, `f = 2e-6` is nondecreasing, has nonnegative exact
-  weights, fails the pure rung, and has weights beyond `2^1024`, so the
-  binary64 kernel sends it to the residue with no negative step;
-* `clip_counterexample`: a clipped candidate need not be an equilibrium.
 -/
 
 open Finset Matrix

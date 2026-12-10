@@ -90,8 +90,8 @@ model decisions, not facts.
 
 | Evidence | Executable location | Regression coverage |
 |---|---|---|
-| E03–E06 | `src/engine/game.py` | `src/test/test_game.py` |
-| E07, D01–D02 | `src/engine/poker_math.py` | exhaustive tests in `src/test/test_poker_math.py` |
+| E03–E06 | `src/engine/game.py` | `src/engine/tests/test_game.py` |
+| E07, D01–D02 | `src/engine/poker_math.py` | exhaustive tests in `src/engine/tests/test_poker_math.py` |
 | E08, E10–E11, D03–D04 | `src/engine/game.py` | shared-deck, retry, no-rank, and calamity tests |
 | E14–E16 | `src/engine/game.py` constants and `initial_state` | initial-state representation tests |
 | G02–G09 | `docs/MODEL.md` | model-lock and solver-interface tests required by `BUILD.md` |

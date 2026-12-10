@@ -55,9 +55,6 @@ class InformationState:
     public_history: tuple[Miss, ...]
 
 
-# P1 must NOT observe P0 bead count when choosing
-
-
 def initial_state(k: int) -> GameState:
     if isinstance(k, bool) or not isinstance(k, int) or k < 1:
         raise ValueError(f"horizon must be a positive integer, got {k!r}")

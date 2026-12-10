@@ -37,9 +37,10 @@ out["cfr"] = {
     "choose": [c.tolist() for c in choose],
     "rows": [[d, s, b[s].tolist()] for d, b in enumerate(behavior) for s in range(0, len(b), ROW_STRIDE)],
 }
-if len(sys.argv) > 1:  # full average behavior for a tolerance study, as raw float64
+if len(sys.argv) > 1:
+    tolerance_study_dir = sys.argv[1]
     for d, b in enumerate(behavior):
-        b.astype("<f8").tofile(f"{sys.argv[1]}/cfr2_layer{d}.f64")
+        b.astype("<f8").tofile(f"{tolerance_study_dir}/cfr2_layer{d}.f64")
 
 out["certificate"] = []
 for k, iterations in ((1, 50), (2, 40)):
@@ -55,7 +56,7 @@ layers = build_public_tree(2)
 out["slot_keys_2"] = [
     {name: slot_keys(layers, p, name)[1] for name in ("full", "support", "hard", "opening+hard")} for p in (0, 1)
 ]
-out["slot_keys_3"] = [{}, {}]  # recorded by order_blind_k3.py in the abstraction_3_* artifacts
+out["slot_keys_3"] = [{}, {}]
 for path in sorted(Path("src/artifacts").glob("abstraction_3_*.json")):
     record = json.loads(path.read_text())
     out["slot_keys_3"][record["player"]] |= {"full": record["infosets"], record["key"]: record["keys"]}

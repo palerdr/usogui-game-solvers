@@ -33,8 +33,8 @@ from stl.server.hosted import (
     life_left,
 )
 from stl.server.session import PolicyDrivenAgent
-from tests.conftest import MemoryStore, begin
-from tests.conftest import StageTable as _StageTable
+from stl.server.tests.conftest import MemoryStore, begin
+from stl.tests.stage_table import StageTable as _StageTable
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -84,6 +84,8 @@ class MemoryLedger:
         return "ok"
 
     async def leaderboard(self, player_id: str) -> dict:
+        """Return the board with each entry's player id and game seed, as a
+        careless ledger would, so the route must not leak them."""
         best = {}
         for row in sorted(self.games.values(), key=lambda row: row["updated"]):
             if row["status"] == "finished" and row["human_won"]:
@@ -104,7 +106,6 @@ class MemoryLedger:
                     "score": row["score"],
                     "half_rounds": row["half_rounds"],
                     "is_you": row["player_id"] == player_id,
-                    # A careless ledger must not leak these through the route.
                     "player_id": row["player_id"],
                     "game_seed": row["game_seed"],
                 }
@@ -203,6 +204,8 @@ def test_conflicting_commits_reveal_only_the_winner() -> None:
 
 
 def test_restart_survives_worker_recovery_and_keeps_other_players_isolated() -> None:
+    """A restart opens a new record with no commands to replay. The sequence
+    continues, so a request from before the restart stays stale."""
     store = MemoryStore()
     client, other = TestClient(hosted(store)), TestClient(hosted(store))
     other_state = begin(other)
@@ -217,8 +220,6 @@ def test_restart_survives_worker_recovery_and_keeps_other_players_isolated() -> 
     assert fresh["sequence"] > state["sequence"]
     assert fresh["last_outcome"] is None
     assert fresh["half_rounds"] == 0
-    # The restart opens a new record: no commands to replay, and the sequence
-    # continues, so a request from before the restart stays stale.
     records = [json.loads(row) for row in store.rows.values()]
     restarted = [row for row in records if row["events"] == []]
     assert len(restarted) == 1
@@ -304,6 +305,8 @@ def win(client: TestClient) -> dict:
 def test_each_resolved_half_round_reaches_the_ledger_and_a_win_scores_life_left() -> (
     None
 ):
+    """The ledger takes one write for each half-round and one repeat at the
+    closing acknowledgement."""
     ledger = MemoryLedger()
     client = TestClient(hosted(MemoryStore(), ledger=ledger))
     final = win(client)
@@ -314,7 +317,6 @@ def test_each_resolved_half_round_reaches_the_ledger_and_a_win_scores_life_left(
     assert row["score"] == 300 - human["ttd_seconds"] - human["cylinder_seconds"]
     assert row["score"] == life_left(final)
     assert row["half_rounds"] == final["half_rounds"] == len(row["public_history"])
-    # One write for each half-round, and one repeat at the closing acknowledgement.
     assert ledger.writes == final["half_rounds"] + 1
     assert row["game_seed"].isdigit()
     assert row["policy_seed"].isdigit()
@@ -351,6 +353,8 @@ def test_each_resolved_half_round_reaches_the_ledger_and_a_win_scores_life_left(
 
 
 def test_a_restart_abandons_the_open_game_and_a_lost_race_writes_nothing() -> None:
+    """In the race, both requests pass the inner referee and the compare-and-set
+    chooses one."""
     ledger = MemoryLedger()
     client = TestClient(hosted(MemoryStore(), ledger=ledger))
     state = begin(client)
@@ -389,7 +393,6 @@ def test_a_restart_abandons_the_open_game_and_a_lost_race_writes_nothing() -> No
                     for second in (1, 60)
                 ]
             )
-        # Both requests passed the inner referee; the compare-and-set chose one.
         loser = next(r for r in responses if r.status_code == 409)
         assert loser.json() == {"detail": "Stale sequence. Reload the current turn."}
         assert raced.writes == 1
@@ -448,6 +451,8 @@ def final_score(ledger: MemoryLedger) -> float:
 
 
 def test_a_later_abandoned_game_keeps_the_standing_and_a_name_needs_a_game() -> None:
+    """The next game opens its own record and row, and an open game risks nothing
+    until it ends."""
     ledger = MemoryLedger()
     client = TestClient(hosted(MemoryStore(), ledger=ledger))
     client.get("/api/session")
@@ -466,7 +471,6 @@ def test_a_later_abandoned_game_keeps_the_standing_and_a_name_needs_a_game() -> 
     state = client.post(
         "/api/session/action", json={"sequence": state["sequence"], "second": 60}
     ).json()
-    # The next game opened its own record and row; an open game risks nothing yet.
     assert len(ledger.games) == 2
     assert len({series for series, _ in ledger.games}) == 2
     assert client.get("/api/leaderboard").json()["your_rank"] == 1
@@ -521,13 +525,17 @@ def test_a_leaderboard_name_shows_as_the_text_it_holds() -> None:
     client = TestClient(hosted(MemoryStore(), ledger=ledger))
     win(client)
     for name in (
-        "\u202eGNIHTYNA",  # right-to-left override
-        "\u200b" * 16,  # zero-width spaces
-        "A" + "\u0301" * 15,  # stacked combining marks
-        "---",  # no letter or digit
+        "\N{RIGHT-TO-LEFT OVERRIDE}GNIHTYNA",
+        "\N{ZERO WIDTH SPACE}" * 16,
+        "A" + "\N{COMBINING ACUTE ACCENT}" * 15,
+        "---",
         "line\u2028break",
-        "\u3164" * 16,  # Hangul fillers are letters with no glyph
-        "\uff28\uff21\uff2c",  # fullwidth HAL
+        "\N{HANGUL FILLER}" * 16,
+        (
+            "\N{FULLWIDTH LATIN CAPITAL LETTER H}"
+            "\N{FULLWIDTH LATIN CAPITAL LETTER A}"
+            "\N{FULLWIDTH LATIN CAPITAL LETTER L}"
+        ),
     ):
         response = client.post("/api/leaderboard/name", json={"name": name})
         assert response.status_code == 422, name
@@ -567,29 +575,32 @@ def test_a_capped_session_is_recorded_as_stopped() -> None:
 
 
 def test_the_name_filter_refuses_slurs_and_passes_ordinary_words() -> None:
-    # The terms stay in rot13 here for the reason they do in the filter.
-    def plain(term: str) -> str:
+    """The filter refuses slurs and hate terms, spelled out or disguised. It passes
+    ordinary words, names that spell a term only across a word boundary, and names
+    that hold a whole-word term inside them or collapse onto one."""
+
+    def from_rot13(term: str) -> str:
         return codecs.decode(term, "rot13")
 
-    slur = plain("avttre")
+    slur = from_rot13("avttre")
     for name in (
         slur,
         slur.upper(),
         " ".join(slur),
         "Baku " + " ".join(slur),
         "n1" + slur[2:],
-        "n\u0456" + slur[2:],  # Cyrillic i
+        "n\N{CYRILLIC SMALL LETTER BYELORUSSIAN-UKRAINIAN I}" + slur[2:],
         slur.replace("e", "eee"),
-        "xX_" + plain("avttn") + "_Xx",
-        plain("snttbg") + "123",
-        plain("s4tt0g"),
-        plain("fcvpf"),
-        plain("pbbba"),
-        "the " + plain("xvxr"),
-        plain("uvgyre") + "fan",
+        "xX_" + from_rot13("avttn") + "_Xx",
+        from_rot13("snttbg") + "123",
+        from_rot13("s4tt0g"),
+        from_rot13("fcvpf"),
+        from_rot13("pbbba"),
+        "the " + from_rot13("xvxr"),
+        from_rot13("uvgyre") + "fan",
         "KKK",
         "K.K.K.",
-        plain("anmv") + " 88",
+        from_rot13("anmv") + " 88",
     ):
         assert is_offensive(name), codecs.encode(name, "rot13")
     for name in (
@@ -610,12 +621,10 @@ def test_the_name_filter_refuses_slurs_and_passes_ordinary_words() -> None:
         "Sniggering",
         "Jos\u00e9 \u7345",
         "Damn",
-        # Letters that would spell a term only across a word boundary.
         "Dana Zimmer",
         "Anna Zimmer",
         "Dan Aziz",
         "Ben Azir",
-        # Names that hold a whole-word term inside them, or collapse onto one.
         "Benazir",
         "Ignazio",
         "Nazir",
@@ -680,11 +689,13 @@ def test_the_board_shows_ten_entries_even_if_the_ledger_returns_more() -> None:
 
 
 def test_the_next_game_opens_a_fresh_record_so_replay_follows_one_game() -> None:
+    """Hal can die at the first revival roll, so a won game holds at least five
+    commands. A request from the finished game stays stale, and a new worker
+    recovers the new game."""
     store = MemoryStore()
     client = TestClient(hosted(store))
     final = win(client)
     (before,) = [json.loads(row) for row in store.rows.values()]
-    # Hal can die at the first revival roll, so a won game can hold five commands.
     assert len(before["events"]) >= 5
     fresh = client.post("/api/session", json={"sequence": final["sequence"]}).json()
     (after,) = [json.loads(row) for row in store.rows.values()]
@@ -694,8 +705,6 @@ def test_the_next_game_opens_a_fresh_record_so_replay_follows_one_game() -> None
     assert after["sequence_start"] == fresh["sequence"] == final["sequence"] + 1
     assert fresh["phase"] == "rules"
     assert fresh["half_rounds"] == 0
-    # A request from the finished game stays stale, and a new worker recovers the
-    # new one.
     stale = client.post("/api/session", json={"sequence": final["sequence"]})
     assert stale.status_code == 409
     replacement = TestClient(hosted(store))
@@ -735,13 +744,15 @@ def counted(store: MemoryStore, built: list[int]) -> FastAPI:
 
 
 def play(clients: list[TestClient], moves: random.Random) -> dict:
-    """Play to the end, passing each request to the next client in turn."""
+    """Play to the end, passing each request to the next client in turn.
+
+    Each read between moves must find the held game as a replay would.
+    """
     state = begin(clients[0])
     for turn in range(2000):
         if state["phase"] == "game_over":
             return state
         client = clients[turn % len(clients)]
-        # Reads between moves must leave the held game as a replay would find it.
         assert client.get("/api/session").json() == state
         client.get("/api/transcript")
         route, body = "ack", {"sequence": state["sequence"]}
@@ -757,9 +768,12 @@ def play(clients: list[TestClient], moves: random.Random) -> dict:
 def test_one_process_builds_a_game_once_and_a_new_process_replays_the_same_game(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # The hosted app draws each session's game and policy seeds at random, and a
-    # short game records fewer than five events. Seeded draws fix the game; with
-    # seed 7 it records 19 events. The seeds still pass through the store.
+    """The session read builds the one game, and every later request plays on it.
+
+    The hosted app draws each session's game and policy seeds at random, and a
+    short game records fewer than five events. Seeded draws fix the game; with
+    seed 7 it records 19 events. The seeds still pass through the store.
+    """
     monkeypatch.setattr(
         "stl.server.hosted.secrets.randbits",
         random.Random(7).getrandbits,
@@ -767,7 +781,6 @@ def test_one_process_builds_a_game_once_and_a_new_process_replays_the_same_game(
     store, built = MemoryStore(), []
     client = TestClient(counted(store, built))
     final = play([client], random.Random(7))
-    # The session read built the one game; every later request played on it.
     assert len(built) == 1
     assert len(json.loads(next(iter(store.rows.values())))["events"]) >= 5
     replacement = TestClient(counted(store, []))
@@ -776,14 +789,14 @@ def test_one_process_builds_a_game_once_and_a_new_process_replays_the_same_game(
 
 
 def test_stale_worker_catches_up_before_answering() -> None:
+    """Requests alternate between two processes, so each held game is stale at
+    every request; a stale answer would break the sequence or the reads. Each
+    process builds the game once and then plays only the commands it lacks."""
     store, built = MemoryStore(), ([], [])
     first, second = (TestClient(counted(store, games)) for games in built)
     first.get("/api/session")
     second.cookies.update(first.cookies)
-    # Requests alternate between two processes, so each held game is stale
-    # at every request. A stale answer would break the sequence or the reads.
     final = play([first, second], random.Random(11))
-    # Each process built the game once and then played only the commands it lacked.
     assert [len(games) for games in built] == [1, 1]
     replacement = TestClient(counted(store, []))
     replacement.cookies.update(first.cookies)
@@ -791,6 +804,8 @@ def test_stale_worker_catches_up_before_answering() -> None:
 
 
 def test_a_lost_race_and_a_refused_command_drop_the_held_game() -> None:
+    """A refused command costs one rebuild and changes nothing."""
+
     async def exercise() -> None:
         store, built = MemoryStore(), []
         transport = httpx.ASGITransport(app=counted(store, built))
@@ -812,7 +827,6 @@ def test_a_lost_race_and_a_refused_command_drop_the_held_game() -> None:
             assert sorted(r.status_code for r in responses) == [200, 409]
             winner = next(r for r in responses if r.status_code == 200).json()
             assert (await client.get("/api/session")).json() == winner
-            # A refused command costs one rebuild and changes nothing.
             before = len(built)
             refused = await client.post(
                 "/api/session/action", json={"sequence": 0, "second": 5}
@@ -837,9 +851,6 @@ def test_the_warm_up_read_builds_one_game_for_every_caller() -> None:
     assert answers[0].json() == answers[2].json()
     assert len(built) == 1
     assert all(COOKIE not in answer.cookies for answer in answers)
-
-
-# Translated Hal in the hosted app.
 
 
 def translated_hal() -> TranslatedHal:

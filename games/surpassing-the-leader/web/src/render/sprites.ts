@@ -1,7 +1,3 @@
-// Frames are static PNGs under public/art/<character>/<pose>/0.png, already
-// keyed, mirrored, and split. The Python sprite pipeline that prepared them is
-// in git history at commit 938fb25 (src/arena/presentation/).
-
 export type Character = "baku" | "hal" | "yakou";
 export type Pose = "idle" | "dropping" | "seated" | "standing" | "win_screen";
 

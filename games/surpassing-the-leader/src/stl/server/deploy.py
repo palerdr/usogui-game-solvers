@@ -6,12 +6,8 @@ bundle: the client under ``public/``, every ``src/stl`` Python file and the
 table under ``runtime/``, an ``app.py`` that calls
 ``stl.server.hosted.create_production_app``, a ``pyproject.toml`` with the
 package pins of the root ``uv.lock``, ``vercel.json`` and the Vercel project
-link. Each bundle gets a new session version. Hosted replay discards records
-from an older deployment so it cannot replay old games through changed rules.
-
-``ship`` runs ``vercel build``, adds Python 3.13 bytecode to the built
-function, and uploads it as a preview. After preview checks, follow the
-README's staged-production procedure to preserve the prepared bytecode.
+link. ``ship`` runs ``vercel build``, adds Python 3.13 bytecode to the built
+function, and uploads it as a preview.
 """
 
 from __future__ import annotations
@@ -31,21 +27,22 @@ ROOT = Path(__file__).resolve().parents[3]
 BUNDLE = ROOT / "artifacts" / "vercel"
 WEB = ROOT / "web"
 VERCEL_LINK = ROOT / ".vercel" / "project.json"
-# The packages the function installs. Their versions come from the root lock,
-# which pins the environment that the server tests run in.
 BUNDLE_PACKAGES = ("fastapi", "numpy", "scipy", "httpx", "uvicorn")
-# Vercel's Python runtime. The bytecode must come from the same version.
+# constraint: Vercel runs Python 3.13, and the bytecode must come from that version.
 RUNTIME = (3, 13)
 
 
 def copy_sources(root: Path, runtime: Path) -> list[Path]:
     """Copy each Python file of ``root/src/stl`` to ``runtime/src/stl``.
 
-    Return the copied paths, relative to ``runtime``, in sorted order.
+    Files in ``tests`` folders stay out of the bundle. Return the copied paths,
+    relative to ``runtime``, in sorted order.
     """
     copied = []
     for source in sorted((root / "src" / "stl").rglob("*.py")):
         relative = source.relative_to(root)
+        if "tests" in relative.parts:
+            continue
         destination = runtime / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, destination)
@@ -144,7 +141,8 @@ def add_bytecode(bundle: Path) -> int:
                     invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH,
                 )
             except py_compile.PyCompileError:
-                # Vendored packages carry template and Python 2 files that never import.
+                # constraint: vendored packages ship template and Python 2 files
+                # that py_compile rejects and that never import.
                 continue
             mapped[str(Path(name).parent / "__pycache__" / tag)] = str(
                 compiled.relative_to(bundle)

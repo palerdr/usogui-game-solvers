@@ -1,4 +1,7 @@
-/** Keep the server ready while you play, without submitting an action. */
+/**
+ * Keep the server ready while you play, without submitting an action.
+ * A failed read is dropped, and the next scheduled read tries again.
+ */
 export function keepServerWarm(warm: () => Promise<unknown>, seconds = Infinity): () => void {
   let pending = false;
   let elapsed = 0;
@@ -13,7 +16,6 @@ export function keepServerWarm(warm: () => Promise<unknown>, seconds = Infinity)
     try {
       await warm();
     } catch {
-      // The next scheduled request can retry; this must not block your move.
     } finally {
       pending = false;
     }

@@ -8,16 +8,6 @@ and `M[d, c] = f` for `c < d`, with rows and columns indexed from `0`
 (`full_matrix` in `src/dth_compact/main.py`; `docs/FOUNDATIONS.md`;
 `src/stl/docs/LEAP_CERTIFICATE.md`). Index `k` of `s` is the success
 payoff for lag `k + 1`; `f` is the failed-check payoff.
-
-This module proves the structural facts that the solver shortcuts rely on:
-
-* `toeplitz_persymmetric`: `M[n-1-c, n-1-d] = M[d, c]`;
-* `vecMul_rev_eq_mulVec`: for the mirrored row strategy `p = reverse q`,
-  `(pᵀ M)_j = (M q)_{n-1-j}` whatever `q` is;
-* `mulVec_toeplitz`: `(M q)_i = f ∑_{j<i} q_j + ∑_{k≥i} s[k-i] q_k`;
-* `mulVec_sub_succ`: adjacent rows differ by
-  `(s[0] - f) q_i + ∑_{k>i} (s[k-i] - s[k-i-1]) q_k`;
-* `DTH.stage_eq_toeplitz`: the DTH stage matrix is this matrix.
 -/
 
 open Finset Matrix

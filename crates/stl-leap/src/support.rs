@@ -1,17 +1,11 @@
 //! Reduced-support candidates for residue stages, and their payoff-kink seeds.
 //!
 //! Write `d = s[0] - f` and let `r` be the stage recurrence. For a Checker mixture `q` define
-//! `g[i] = q[i] - sum_{j>i} b[j-i] q[j]`, so `q[j] = sum_{t>=j} r[t-j] g[t]` and
-//! `(Mq)[i] - (Mq)[i+1] = d g[i]`. Given guessed supports `P` (Dropper rows) and `Q` (Checker
-//! columns), adjacent supported rows force `g[i] = 0`, a hole between supported rows forces a zero
-//! sum, and `q` vanishes outside `Q`. The same equations on the reversed supports give the Dropper
-//! mixture. A candidate passes only when both mixtures are nonnegative and the saddle bounds over
-//! all rows and columns lie within `1e-6`.
-//!
-//! A residue stage needs a negative step `s[k] - s[k-1]`; the most negative one is its kink. One
-//! more second of Checker vial shifts the success payoffs by one action and the kink by -1, and
-//! the holes of the support move with the nearer kink anchor. [`kink_seed`] moves a certified
-//! support from one kink to the next.
+//! `g[i] = q[i] - sum_{j>i} b[j-i] q[j]`, so `(Mq)[i] - (Mq)[i+1] = d g[i]`. Guessed supports `P`
+//! and `Q` give the hole equations of rung 2b in docs/LEAP.md, and the reversed supports give the
+//! Dropper mixture. A candidate passes only when both mixtures are nonnegative and the saddle
+//! bounds over all rows and columns lie within `1e-6`. [`kink_seed`] moves a certified support
+//! from one payoff kink to the next.
 
 use crate::kernel::GAP;
 use crate::packing::payoffs;
@@ -26,7 +20,6 @@ fn reverse(mask: u64) -> u64 {
 /// Solve the augmented `n`-by-`n` system `a` (rows of `n + 1`) by scaled partial pivoting.
 fn solve(a: &mut [f64], n: usize) -> Option<[f64; A]> {
     let w = n + 1;
-    // Scale rows and pivot on magnitude; the full certificate still decides acceptance.
     for row in a.chunks_exact_mut(w) {
         let scale = row[..n].iter().fold(0.0_f64, |x, y| x.max(y.abs()));
         if !scale.is_finite() || scale == 0.0 {
@@ -83,11 +76,10 @@ fn reduced_weights(r: &[f64; A], p_mask: u64, q_mask: u64) -> Option<[f64; A]> {
         n += 1;
     }
     let positions = &slots[..n];
-    // More zero columns than unknowns leaves the system overdetermined.
-    if A - q_mask.count_ones() as usize >= n {
+    let overdetermined = A - q_mask.count_ones() as usize >= n;
+    if overdetermined {
         return None;
     }
-    // The augmented system, n rows of n unknowns and a right-hand side.
     let w = n + 1;
     let mut a = vec![0.0; n * w];
     let mut equation = 0;
@@ -284,7 +276,6 @@ mod tests {
         let r = recurrence(&S, F);
         let square = attempt(&S, F, &r, P, Q, false).expect("a certified support");
         assert!((square - VALUE).abs() < 1e-9);
-        // The window certificate lifts both bounds through max(., f) and keeps the square value.
         let window = attempt(&S, F, &r, P, Q, true).expect("a certified window support");
         assert_eq!(window, square);
     }
@@ -294,7 +285,6 @@ mod tests {
         let r = recurrence(&S, F);
         assert!(attempt(&S, F, &r, ALL, ALL, false).is_none());
         assert!(attempt(&S, F, &r, 0, Q, false).is_none());
-        // A flat stage with f = s[0] has no recurrence.
         let flat = [1.0; A];
         assert!(attempt(&flat, 1.0, &recurrence(&flat, 1.0), P, Q, false).is_none());
     }
@@ -318,7 +308,6 @@ mod tests {
 
     #[test]
     fn kink_seed_moves_holes_with_their_anchor() {
-        // A Dropper hole at k* = 45 moves right; the mirrored hole at 59 - k* moves left.
         let p = ALL & !(0b111 << 12) & !(0b111 << 43);
         let q = ALL & !(0b111 << 12) & !(0b111 << 42);
         let (moved_p, moved_q) = kink_seed(p, q, Some(45), Some(46));
@@ -326,7 +315,6 @@ mod tests {
         assert_eq!(moved_q, ALL & !(0b111 << 11) & !(0b111 << 43));
         assert_eq!(kink_seed(p, q, Some(45), None), (p, q));
         assert_eq!(kink_seed(p, q, Some(45), Some(45)), (p, q));
-        // A hole at action 0 stays; the hole at 59 is nearer the anchor 59 - 1 and moves by -4.
         let edge = ALL & !1 & !(1 << 59);
         assert_eq!(
             kink_seed(edge, edge, Some(1), Some(5)).0,

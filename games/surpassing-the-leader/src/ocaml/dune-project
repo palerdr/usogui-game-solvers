@@ -25,11 +25,8 @@
   bisect_ppx
   ocaml
   ocamlformat
-  ; Matrix values come from GLPK; this project does not implement a simplex.
-  ; lp-glpk links GLPK in process, so a system GLPK must be installed.
+  ; constraint: lp-glpk links GLPK in process, so a system GLPK must be installed.
   lp
   lp-glpk)
  (tags
   (game ocaml solver)))
-
-; See the complete stanza docs at https://dune.readthedocs.io/en/stable/reference/dune-project/index.html

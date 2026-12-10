@@ -23,7 +23,6 @@ export function renderVictory(
     const won = humanWon(snapshot);
     headline = `<p class="big ${won ? "win" : "lose"}">${escapeHtml(snapshot.winner_name.toUpperCase())} WINS</p>`;
   }
-  // A hosted game stands alone, so a series line appears only once one exists.
   const series = transcript && transcript.games.length > 1
     ? `<p class="hint">Series so far: ${escapeHtml(tallyText(transcript.tally))} over ${transcript.games.length} game${transcript.games.length === 1 ? "" : "s"}.</p>`
     : "";

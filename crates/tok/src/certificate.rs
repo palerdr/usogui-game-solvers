@@ -3,13 +3,10 @@
 //! Every transition comes from [`GameState::apply`], every action set from
 //! [`GameState::legal_actions`], and every payoff from [`GameState::returns`]. The opponent's
 //! behavior is read from a [`StrategyTable`] by information state. Nothing here reads the
-//! public-tree arrays, so the certificate is independent of the solver.
-//!
-//! Histories are grouped by public transcript. A group's value for the responding player is a
-//! vector over its own beads: the sum, over alive opponent hands, of opponent reach times payoff.
-//! The responder's information set is (own beads, transcript), so a max per bead count is a best
-//! response. Arithmetic is `f64`. Rayon walks sibling groups in parallel; the sums run in a fixed
-//! order, so the result does not depend on the thread count.
+//! public-tree arrays, so the certificate is independent of the solver. Histories are grouped by
+//! public transcript, as `games/tower-of-karma/src/docs/SOLVER.md` describes. Rayon walks sibling
+//! groups in parallel and the `f64` sums run in a fixed order, so the result does not depend on
+//! the thread count.
 
 use rayon::prelude::*;
 

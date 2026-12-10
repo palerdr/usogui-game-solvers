@@ -15,21 +15,20 @@ sol = solve(tree, index)
 v = sol.primal_value
 print(f"K={K} value={v:+.9f}")
 
-# surviving pair set per public node
-pairs = {}
+surviving_pairs = {}
 for n in tree.nodes:
     if n.actor is not None and n.state.beads[1] is not None:
-        pairs.setdefault((n.state.phase, n.state.turn, n.state.public_history), set()).add(n.state.beads)
-pairs = {k: frozenset(s) for k, s in pairs.items()}
+        surviving_pairs.setdefault((n.state.phase, n.state.turn, n.state.public_history), set()).add(n.state.beads)
+surviving_pairs = {k: frozenset(s) for k, s in surviving_pairs.items()}
 
 def key_hard(info):
     own = frozenset(m.total for m in info.public_history if m.player == info.player)
     opp = frozenset(m.total for m in info.public_history if m.player != info.player)
     return (info.own_beads, own, opp)
 def key_pairs(info):
-    return (info.own_beads, pairs[(info.phase, info.turn, info.public_history)])
+    return (info.own_beads, surviving_pairs[(info.phase, info.turn, info.public_history)])
 def key_support(info):
-    S = pairs[(info.phase, info.turn, info.public_history)]
+    S = surviving_pairs[(info.phase, info.turn, info.public_history)]
     return (info.own_beads, frozenset(p[1 - info.player] for p in S if p[info.player] == info.own_beads))
 
 for name, key in (("order-blind", key_hard), ("pairs", key_pairs), ("support", key_support)):

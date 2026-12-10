@@ -3,13 +3,11 @@ module I = Notty.I
 module Game = Dth_engine.Game
 module Domain = Dth_engine.Domain
 
-(* reuse the same colour helpers as tui_layout *)
 let dim s = I.string A.(fg (Tui_theme.accent_dim ())) s
 let gold s = I.string A.(fg (Tui_theme.accent_gold ()) ++ st bold) s
 let alert s = I.string A.(fg (Tui_theme.accent_alert ()) ++ st bold) s
 let text s = I.string A.(fg (Tui_theme.accent_text ())) s
 
-(* 1 -- NND PROGRESS BAR *)
 let nnd_bar ~bar_w ~current ~max =
   let filled =
     if max = 0 then 0
@@ -21,7 +19,6 @@ let nnd_bar ~bar_w ~current ~max =
   let empty = bar_w - filled in
   let bar_str = String.make filled '|' ^ String.make empty ' ' in
 
-  (* colour the bar gold when healthy, alert when low (under 20%) *)
   let bar_colour =
     if filled <= bar_w / 5 then A.(fg (Tui_theme.accent_alert ()) ++ st bold)
     else A.(fg (Tui_theme.accent_gold ()))
@@ -40,7 +37,6 @@ let nnd_bar ~bar_w ~current ~max =
       text (Printf.sprintf "%d / %s" current (format_mmss max));
     ]
 
-(* 1 -- GAME ARCHIVE FEED *)
 let player_name = function
   | Domain.Hal -> "Hal"
   | Domain.Baku -> "Baku"
@@ -61,7 +57,6 @@ let result_colour = function
 let archive_feed ~n (game : Game.t) =
   let hist = Game.history game in
 
-  (* take the n most recent records (history is newest-first) *)
   let rec take k lst acc =
     if k = 0 then List.rev acc
     else

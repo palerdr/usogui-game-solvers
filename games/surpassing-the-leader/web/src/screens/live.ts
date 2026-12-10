@@ -38,8 +38,7 @@ export function renderLive(
       </div>
     </div>`;
 
-  // A phone opens its keyboard over the clock when the field takes focus, so
-  // there the player taps the field to type.
+  // constraint: a touch browser opens its on-screen keyboard when a field takes focus, and the keyboard covers the clock.
   const typing = window.matchMedia("(pointer: fine)").matches;
   screen.querySelector<HTMLElement>(typing ? "[data-second]" : "[data-commit]")?.focus();
   screen.querySelector("form")?.addEventListener("submit", (event) => {

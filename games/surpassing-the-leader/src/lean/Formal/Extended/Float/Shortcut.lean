@@ -8,42 +8,6 @@ This file proves the certificate of `src/stl/docs/LEAP_CERTIFICATE.md:1-118`
 for the rung-1 shortcut of `leap_kernel.py:1079-1082` and `leap_oracle.py:100-102`: when
 the computed recurrence weights are finite and nonnegative, the kernel stores
 `v = fl(F + fl(d̂ / Ŵ))` with radius `CERT_RADIUS = 1e-10` and never forms `M q`.
-
-## Rounding model
-
-We state every floating-point claim over `ℝ`. One rounded binary64 operation
-with exact result `x` returns `y` with `Rounds x y`, meaning
-`y = x (1 + δ) + e`, `|δ| ≤ u = 2^-53`, `|e| ≤ η = 2^-1075`. This is the
-standard model for round-to-nearest with gradual underflow and no overflow.
-We do not model IEEE bit patterns. A fused multiply-add is one rounding; a
-separate multiply and add is two. `Run` records every computed quantity and
-`Run.Valid` records the rounding of each one; the gathered payoffs `s`, `f` are
-exact inputs, as the doc states.
-
-## Conventions
-
-Actions are zero-based. `toeplitz 60 s f` is the stage matrix
-`M[i, j] = s[j - i]` for `i ≤ j`, else `f`; rows are the Dropper, who
-maximizes. `q_j = r_{59-j} / W` and `p_j = r_j / W` use the exact sum
-`W = ∑ r_j` of the computed weights.
-
-## Results
-
-* `dot_error`: a rounded dot product of length `n` has relative error
-  `(1+u)^(n+1) - 1 ≤ γ_{n+1}` and absolute error `2n(1+u)^n η`.
-* `residual_decomposition` (CRATES-CERT-1) and `Run.Valid.residual_le`
-  (CRATES-CERT-2): each row residual divided by `W` is at most
-  `4γ_118(1+γ_2) + 4u + 4γ_2 + 500η < 6e-14`.
-* `Run.Valid.spread` (CRATES-CERT-3): `max (M q) - min (M q) ≤ 59 ρ < 3.54e-12`.
-* `Run.Valid.last_row_close` (CRATES-CERT-4): `|v - (M q)_59| < 4e-14`.
-* `Run.Valid.enclosure` (CRATES-CERT-5, STL-FP-1): both saddle bounds lie within
-  `4e-12` of `v`, and `[v - 1e-10, v + 1e-10]` encloses them and the value.
-* `equalizer_of_recurrence`, `value_of_recurrence` (CRATES-REC-2) and
-  `adjacent_row_difference` (CRATES-REC-1) in exact arithmetic.
-* `stage_cells_eq_toeplitz`, `stage_payoffs_le_one` (CRATES-TOEP-1).
-* `ExtRun.all_finite` (CRATES-CERT-6), `foldl_min_mem`, `foldl_min_max_perm`
-  (CPP-DOC-FP-1, CANONICAL-FP-1), `pivot_factor_le_one` (DTH-SUP-2) and
-  `assembly_error` for the environment claims.
 -/
 
 open Finset Matrix
@@ -593,7 +557,6 @@ theorem Valid.residual_le (hR : R.Valid) {k : ℕ} (hk1 : 1 ≤ k) (hk : k < 60)
       |R.dh * R.b (k - j) + (R.s (k - j) - R.s (k - j - 1))| ≤ c2 := fun j hj => by
     have hj' : j < k := by simpa using hj
     exact hR.coef_bound (m := k - j) (by omega) (by omega)
-  -- the coefficient term
   have hT3 : |∑ j ∈ range k, (R.dh * R.b (k - j) + (R.s (k - j) - R.s (k - j - 1))) * R.r j| ≤
       c2 * W := by
     calc _ ≤ ∑ j ∈ range k, |(R.dh * R.b (k - j) + (R.s (k - j) - R.s (k - j - 1))) * R.r j| :=
@@ -603,7 +566,6 @@ theorem Valid.residual_le (hR : R.Valid) {k : ℕ} (hk1 : 1 ≤ k) (hk : k < 60)
           exact mul_le_mul_of_nonneg_right (hcoef j hj) (hrj j hj)
       _ = c2 * ∑ j ∈ range k, R.r j := by rw [Finset.mul_sum]
       _ ≤ c2 * W := mul_le_mul_of_nonneg_left hsumW hc20
-  -- the rounding of d
   have hdd : |R.s 0 - R.f - R.dh| ≤ 4 * u + eta := by
     have h1 := hR.dh_round.abs_sub_le
     rw [abs_sub_comm] at h1
@@ -612,7 +574,6 @@ theorem Valid.residual_le (hR : R.Valid) {k : ℕ} (hk1 : 1 ≤ k) (hk : k < 60)
   have hT2 : |(R.s 0 - R.f - R.dh) * R.r k| ≤ (4 * u + eta) * W := by
     rw [abs_mul, abs_of_nonneg hrk]
     exact mul_le_mul hdd hrW hrk (by linarith)
-  -- the dot-product term
   have hS0 : 0 ≤ ∑ j ∈ range k, |R.b (k - j)| * R.r j :=
     Finset.sum_nonneg fun j hj => mul_nonneg (abs_nonneg _) (hrj j hj)
   have hbsum : |R.dh| * ∑ j ∈ range k, |R.b (k - j)| * R.r j ≤ (4 + c2) * W := by

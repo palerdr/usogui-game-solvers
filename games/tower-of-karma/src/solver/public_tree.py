@@ -14,22 +14,35 @@ from dataclasses import dataclass
 import numpy as np
 
 HANDS = 10
-TOTALS = 19  # announcements 2..20
+MIN_TOTAL = 2
+MAX_TOTAL = 2 * HANDS
+TOTALS = MAX_TOTAL - MIN_TOTAL + 1
 
 
 @dataclass(frozen=True, slots=True)
 class Layer:
+    """One decision layer of the public tree.
+
+    parent and total map each public node to its parent public node (-1 at the
+    root) and to the announcement that led to it (0 at the root). pair_node,
+    pair_hand and pair_slot map each alive pair to its public node, to (x0, x1)
+    and to the slot of each player. slot_node, slot_hand and slot_parent map
+    each slot to its public node, to its own beads and to the same player's
+    slot one layer up. child_slot maps (actor slot, action) to the actor's slot
+    one layer down, or -1.
+    """
+
     actor: int
     turn: int
-    parent: np.ndarray  # public node -> parent public node (-1 at the root)
-    total: np.ndarray  # public node -> announcement that led to it (0 at the root)
-    pair_node: np.ndarray  # alive pair -> public node
-    pair_hand: tuple[np.ndarray, np.ndarray]  # alive pair -> (x0, x1)
-    pair_slot: tuple[np.ndarray, np.ndarray]  # alive pair -> slot of each player
-    slot_node: tuple[np.ndarray, np.ndarray]  # slot -> public node
-    slot_hand: tuple[np.ndarray, np.ndarray]  # slot -> own beads
-    slot_parent: tuple[np.ndarray, np.ndarray]  # slot -> same player's slot one layer up
-    child_slot: np.ndarray  # actor slot x action -> actor slot one layer down, or -1
+    parent: np.ndarray
+    total: np.ndarray
+    pair_node: np.ndarray
+    pair_hand: tuple[np.ndarray, np.ndarray]
+    pair_slot: tuple[np.ndarray, np.ndarray]
+    slot_node: tuple[np.ndarray, np.ndarray]
+    slot_hand: tuple[np.ndarray, np.ndarray]
+    slot_parent: tuple[np.ndarray, np.ndarray]
+    child_slot: np.ndarray
 
     @property
     def nodes(self) -> int:
@@ -91,20 +104,19 @@ def build_public_tree(horizon: int) -> list[Layer]:
         prev = layers[-1]
         p = prev.actor
         own = prev.pair_hand[p].astype(np.int16)
-        g = own[:, None] + np.arange(1, HANDS + 1, dtype=np.int16)[None, :]  # pair x action
+        announced_by_pair_action = own[:, None] + np.arange(1, HANDS + 1, dtype=np.int16)[None, :]
         hit = (prev.pair_hand[0] + prev.pair_hand[1]).astype(np.int16)
-        miss = g != hit[:, None]
+        miss = announced_by_pair_action != hit[:, None]
         rows, acts = np.nonzero(miss)
-        g_child = g[rows, acts]
-        node_key = prev.pair_node[rows].astype(np.int64) * TOTALS + (g_child - 2)
+        g_child = announced_by_pair_action[rows, acts]
+        node_key = prev.pair_node[rows].astype(np.int64) * TOTALS + (g_child - MIN_TOTAL)
         uniq, child_node = np.unique(node_key, return_inverse=True)
         parent = (uniq // TOTALS).astype(np.int32)
-        total = (uniq % TOTALS + 2).astype(np.int8)
+        total = (uniq % TOTALS + MIN_TOTAL).astype(np.int8)
         layer, new_keys = _layer(
             1 - p, d // 2 + 1, parent, total, child_node.astype(np.int32),
             prev.pair_hand[0][rows], prev.pair_hand[1][rows], keys, parent,
         )
-        # Link each actor slot one layer up to the actor's slot after each action.
         k = layer.slot_parent[p]
         a = layer.total[layer.slot_node[p]].astype(np.int16) - layer.slot_hand[p] - 1
         prev.child_slot[k, a] = np.arange(len(k), dtype=np.int32)
@@ -127,7 +139,8 @@ def sizes(layers: list[Layer]) -> Sizes:
     """Count the full extensive-form tree that the layers represent."""
     decisions = sum(layer.pairs for layer in layers)
     draws = layers[-1].pairs * (HANDS - 1)
-    infosets = [1, 1]  # the bead choice of each player
+    bead_choice = 1
+    infosets = [bead_choice, bead_choice]
     for layer in layers:
         infosets[layer.actor] += len(layer.slot_node[layer.actor])
     sequences = tuple(1 + HANDS + HANDS * (n - 1) for n in infosets)

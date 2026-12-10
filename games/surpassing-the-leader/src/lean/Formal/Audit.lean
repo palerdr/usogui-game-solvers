@@ -9,9 +9,6 @@ import Formal.MatrixGame.Basic
 than `propext`, `Classical.choice`, and `Quot.sound`. This rejects `sorry`
 (`sorryAx`), compiler-trusted evaluation (`Lean.ofReduceBool` from
 `native_decide`), and any user-declared axiom.
-
-`FormalAudit.lean` at the project root imports the whole library and runs the
-command, so `lake build` performs the audit.
 -/
 
 open Lean Elab Command

@@ -1,7 +1,8 @@
 # Public leap game and certificate
 
-The production sweep and reader live in `src/stl/leap.py`. The independent
-scalar stage and fused-multiply-add reference live in `tests/conftest.py`;
+The production sweep and reader live in `src/stl/leap/__init__.py`. The
+independent scalar stage and fused-multiply-add reference live in
+`src/stl/tests/leap_reference.py`;
 the golden tests compare the frozen kernel against them and the Rust fixture.
 
 `stl.leap` builds, audits, and reads the public leap-aware game (L2).
@@ -37,12 +38,25 @@ build must restart in a new empty directory. The reader checks the report's
 coverage and residual, then validates the DTH shape and six reference values.
 `LeapTable.stage` reconstructs a stage and checks its numerical certificate.
 
-`tests/leap_kernel_golden.npz` pins the retired Rust kernel's outputs exactly.
+`src/stl/leap_kernel/tests/leap_kernel_golden.npz` pins the retired Rust kernel's outputs exactly.
 The frozen kernel bytes, support APIs, and packing-runs entry stay intact
 because that fixture cannot be regenerated. Its old doc paths refer to
 `938fb25`; this guide replaces `src/stl/docs/LEAP_CERTIFICATE.md`.
-`tests/test_leap.py` independently recertifies the 16 Figure 3 records for
+`src/stl/leap/tests/test_leap.py` independently recertifies the 16 Figure 3 records for
 minutes 44 through 59 against the real artifact.
+
+The fixture stores seeded stage families and child tables. It also stores the
+values, kinds, failure counts and basis masks that the Rust engine
+`stl_solver_rs` returned for them. `make_leap_golden.py`, in the commit that
+added the fixture, captured it. The fixture covers square and window stages
+under the rungs alone and under the residue options that `leap.RESIDUE` held
+at capture. It also covers the packing LP from the slack and crash bases, and
+the warm and cold packing runs of the leap benchmarks. The golden tests run the
+production cases with the captured options, so a later change of `RESIDUE`
+keeps the parity check. They also pass the child tables as read-only memmaps,
+as a build does. They require equal kinds, failure counts, basis masks and
+values, with NaN in the same places. A gate on the certified values alone
+would hide a change of rung or basis.
 
 ## Claim boundary
 
@@ -55,7 +69,7 @@ empirical opponent model described in [HAL.md](HAL.md).
 
 ## Certificate from nonnegative weights
 
-We use this bound in `src/stl/leap_kernel.py` to avoid a second triangular matrix product.
+We use this bound in `src/stl/leap_kernel/__init__.py` to avoid a second triangular matrix product.
 We retain the full matrix check after clipping a negative weight.
 
 We treat the gathered binary64 payoffs as the exact entries of the stage
@@ -317,7 +331,15 @@ send a miss to the packing LP. Its final basis supplies the next seed: the
 basic Dropper variables and the nonbasic Checker slacks, which have equal
 counts. The seed proposes mixtures; the full payoff check controls
 acceptance, as for rung 2b. The scalar reference for
-`kink_index` and `kink_seed` lives beside its tests in `tests/test_leap_kernel.py`.
+`kink_index` and `kink_seed` lives beside its tests in
+`src/stl/leap_kernel/tests/test_leap_kernel.py`.
+
+The full sweep runs native mode with crash starts and one kink attempt. The
+`benchmark_leap_replay` measurement found more attempts slower. Each option
+keeps the 1e-6 full-matrix gate. In native mode the kernel solves H1 and H2
+residue itself, so its LP time counts in `kernel_seconds`. Compare residue
+paths on sweep time: `native_solves` and `native_seconds` cover only the Python
+path.
 
 Window stages with `f > s[0]` never reach the residue. There `v60 <= f`, so
 the lifted pure bounds meet at `f`. A window residue stage therefore has

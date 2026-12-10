@@ -30,8 +30,6 @@ def build_tree(horizon: int) -> GameTree:
         actor = current_actor(state)
 
         if actor is None:
-            # base case if there is no actor it is Terminal
-
             nodes[node_id] = TreeNode(
                 state=state,
                 parent_id=parent_id,
@@ -44,15 +42,8 @@ def build_tree(horizon: int) -> GameTree:
             return node_id
 
         else:
-            # psuedocode
-            # get info,actions
-            # for action in actions
-            # child_id is visit that next node of the tree
-            # nodes[node_id] = TreeNode of the new tree
-
             info = information_state(state, actor)
             actions = legal_actions(state)
-            # all nodes in the IS must offer identical actions
             previous_actions = information_actions.setdefault(info, actions)
             if previous_actions != actions:
                 raise RuntimeError(

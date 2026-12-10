@@ -32,9 +32,6 @@ fn audit_reproduces_the_report() {
     let reach = forward(3600).expect("reachability");
     let audit = audit(&artifacts().join("leap/tables"), &reach, &dth()).expect("a passing audit");
     let report = report();
-    // Coverage, membership and the gains over DTH are exact; the mean differs only in the order of
-    // its 9.45e9-term sum. The LP samples are drawn independently, so only their residual bound
-    // carries over.
     assert_eq!(audit["states_checked"], 9_453_333_117_u64);
     assert_eq!(audit["lp_samples"], report["lp_audit_samples"]);
     for name in ["changed_states", "min_baku_gain", "max_baku_gain"] {
@@ -238,8 +235,8 @@ fn pairs(seed: u64) -> Vec<(usize, usize)> {
 fn keys_beyond_the_leap_equal_dth_and_window_stages_match_lp() {
     let dth = dth();
     let mut memo = HashMap::new();
-    // These keys cannot reach a leap window, so their values are DTH's.
-    for key in [Key::H1(59), Key::H2(56), Key::H1(56)] {
+    let leap_free = [Key::H1(59), Key::H2(56), Key::H1(56)];
+    for key in leap_free {
         for (pc, pd) in pairs(826) {
             let value = evaluate(Some(key), pc, pd, &dth, &mut memo);
             assert!(

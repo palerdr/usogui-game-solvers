@@ -21,9 +21,13 @@ def info_key(own_beads: int, totals: tuple[int, ...]) -> int:
 
 @dataclass(frozen=True, slots=True)
 class StrategyTable:
-    choose: np.ndarray  # (10,) bead choice probabilities
-    keys: np.ndarray  # (n,) info_key of each guess information set
-    probs: np.ndarray  # (n, 10)
+    """choose holds the 10 bead-choice probabilities. keys holds the info_key of
+    each of the n guess information sets, and probs holds their (n, 10) action
+    probabilities."""
+
+    choose: np.ndarray
+    keys: np.ndarray
+    probs: np.ndarray
 
     def save(self, path: str) -> None:
         np.savez(path, choose=self.choose, keys=self.keys, probs=self.probs)

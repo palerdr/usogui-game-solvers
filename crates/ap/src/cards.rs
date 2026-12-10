@@ -60,17 +60,16 @@ pub fn rank_sum(mask: u64) -> u32 {
 pub fn legal_hands(target: u32, deck: u64) -> Vec<u64> {
     let ids: Vec<u32> = cards(deck & FULL_DECK).collect();
     let n = ids.len();
-    // bounds[start][k] = (least, greatest) sum of k cards from ids[start..].
-    let mut bounds = vec![[None::<(u32, u32)>; 6]; n + 1];
-    for row in &mut bounds {
+    let mut suffix_sum_range = vec![[None::<(u32, u32)>; 6]; n + 1];
+    for row in &mut suffix_sum_range {
         row[0] = Some((0, 0));
     }
     for start in (0..n).rev() {
         for k in 1..=5 {
-            let skip = bounds[start + 1][k];
-            let take = bounds[start + 1][k - 1]
+            let skip = suffix_sum_range[start + 1][k];
+            let take = suffix_sum_range[start + 1][k - 1]
                 .map(|(lo, hi)| (lo + value(ids[start]), hi + value(ids[start])));
-            bounds[start][k] = match (skip, take) {
+            suffix_sum_range[start][k] = match (skip, take) {
                 (Some(s), Some(t)) => Some((s.0.min(t.0), s.1.max(t.1))),
                 (s, t) => s.or(t),
             };
@@ -85,7 +84,7 @@ pub fn legal_hands(target: u32, deck: u64) -> Vec<u64> {
             }
             continue;
         }
-        let Some((lo, hi)) = bounds[start][needed] else {
+        let Some((lo, hi)) = suffix_sum_range[start][needed] else {
             continue;
         };
         if remainder < lo || remainder > hi {

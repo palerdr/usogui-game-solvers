@@ -15,10 +15,17 @@ from src.solver.tree import GameTree
 
 @dataclass(frozen=True, slots=True)
 class Solution:
-    primal_value: float  # P0's guaranteed payoff from the primal LP
-    dual_value: float  # P0's payoff cap from the dual LP
-    p0_plan: np.ndarray  # realization plan over P0 sequences
-    p1_plan: np.ndarray  # realization plan over P1 sequences
+    """Both LP solutions of D_K.
+
+    primal_value is P0's guaranteed payoff from the primal LP. dual_value is
+    P0's payoff cap from the dual LP. p0_plan and p1_plan are the realization
+    plans over the sequences of P0 and P1.
+    """
+
+    primal_value: float
+    dual_value: float
+    p0_plan: np.ndarray
+    p1_plan: np.ndarray
     seconds: float
 
 
@@ -37,7 +44,6 @@ def solve(tree: GameTree, index: SequenceIndex) -> Solution:
     n0, n1 = payoff.shape
     m0, m1 = e_mat.shape[0], f_mat.shape[0]
 
-    # P0: max u_0  s.t.  F^T u - A^T x <= 0,  E x = e,  x >= 0,  u free.
     c = np.zeros(n0 + m1)
     c[n0] = -1.0
     a_ub = hstack([-payoff.T.tocsr(), f_mat.T.tocsr()]).tocsr()
@@ -47,7 +53,6 @@ def solve(tree: GameTree, index: SequenceIndex) -> Solution:
     p0_plan = primal.x[:n0]
     primal_value = -primal.fun
 
-    # P1: min w_0  s.t.  A y - E^T w <= 0,  F y = f,  y >= 0,  w free.
     c = np.zeros(n1 + m0)
     c[n1] = 1.0
     a_ub = hstack([payoff, -e_mat.T.tocsr()]).tocsr()

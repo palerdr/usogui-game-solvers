@@ -1,5 +1,3 @@
-(* Shared types for game engine *)
-
 type player =
   | Hal
   | Baku

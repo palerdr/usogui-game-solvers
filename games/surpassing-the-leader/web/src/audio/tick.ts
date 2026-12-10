@@ -1,5 +1,3 @@
-// We schedule the sampled clock on the audio timeline and use its output
-// timestamp to align the dial with the sound at your speakers.
 const SOURCES = {
   tick: "/audio/tick.wav",
   gong: "/audio/gong.wav",
@@ -13,6 +11,7 @@ let turn: { length: number; wallStart: number; audioStart: number | null; elapse
 let beats: AudioBufferSourceNode[] = [];
 let gong: AudioBufferSourceNode | null = null;
 
+// constraint: AudioContext.currentTime runs ahead of the speakers by the output latency; getOutputTimestamp() names the context time the speakers play now.
 function audibleTime(ctx: AudioContext): number {
   const stamp = ctx.getOutputTimestamp?.();
   if (stamp?.performanceTime !== undefined && stamp.performanceTime > 0 && stamp.contextTime !== undefined) {
@@ -22,7 +21,7 @@ function audibleTime(ctx: AudioContext): number {
 }
 
 function stop(node: AudioBufferSourceNode | null): void {
-  try { node?.stop(); } catch { /* We may have reached the end of the sample. */ }
+  try { node?.stop(); } catch {}
   node?.disconnect();
 }
 
@@ -52,9 +51,8 @@ function attach(): void {
   if (elapsed >= turn.length) return;
   const start = audibleTime(context) - elapsed;
   turn.audioStart = start;
-  // We skip missed beats when loading or resuming takes time.
-  const first = Math.max(1, Math.ceil(context.currentTime + 0.01 - start));
-  for (let n = first; n < turn.length; n += 1) {
+  const nextBeat = Math.max(1, Math.ceil(context.currentTime + 0.01 - start));
+  for (let n = nextBeat; n < turn.length; n += 1) {
     beats.push(play(context, "tick", start + n));
   }
   if (start + turn.length > context.currentTime) {

@@ -4,7 +4,7 @@ from src.solver.array_best_response import profile_value, saddle_gap
 from src.solver.cfr_plus import CFRPlus
 from src.solver.public_tree import build_public_tree
 
-D2_VALUE = -0.045519573417  # D_2 LP value, certified by the rational certificate
+D2_CERTIFIED_LP_VALUE = -0.045519573417
 
 
 class CFRPlusTests(unittest.TestCase):
@@ -32,8 +32,8 @@ class CFRPlusTests(unittest.TestCase):
         (lo1, hi1), (lo2, hi2) = bounds
         self.assertLess(hi2 - lo2, hi1 - lo1)
         self.assertLess(hi2 - lo2, 1e-2)
-        self.assertLessEqual(lo2, D2_VALUE)
-        self.assertGreaterEqual(hi2, D2_VALUE)
+        self.assertLessEqual(lo2, D2_CERTIFIED_LP_VALUE)
+        self.assertGreaterEqual(hi2, D2_CERTIFIED_LP_VALUE)
         value = profile_value(cfr.layers, *cfr.average())
         self.assertLessEqual(lo2, value + 1e-12)
         self.assertGreaterEqual(hi2, value - 1e-12)

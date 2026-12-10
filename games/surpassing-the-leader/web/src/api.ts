@@ -15,7 +15,6 @@ export class ApiError extends Error {
 const HEDGE_MS = 900;
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  // The wait comes first, so the second copy's clock starts at the real send.
   await paced();
   return hedged(
     (signal) => send<T>(path, { ...init, signal }),
@@ -23,6 +22,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     (error) => error instanceof ApiError,
   );
 }
+
+const HOSTED_SERVER_HEADER = "x-stl-diagnosis";
 
 /** When the hosted server last answered. A local server never sets this. */
 let lastAnswerAt = Number.NEGATIVE_INFINITY;
@@ -38,17 +39,12 @@ async function send<T>(path: string, init?: RequestInit): Promise<T> {
     headers: { "Content-Type": "application/json" },
     ...init,
   });
-  // Only the hosted server sends this header, so local play is never paced.
-  if (response.headers.has("x-stl-diagnosis")) lastAnswerAt = performance.now();
+  if (response.headers.has(HOSTED_SERVER_HEADER)) lastAnswerAt = performance.now();
   if (!response.ok) {
     let detail = response.statusText;
-    try {
-      const body = (await response.json()) as { detail?: unknown };
-      if (typeof body.detail === "string") detail = body.detail;
-      else if (body.detail) detail = JSON.stringify(body.detail);
-    } catch {
-      // A non-JSON error body is still an error; the status carries the meaning.
-    }
+    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    if (typeof body?.detail === "string") detail = body.detail;
+    else if (body?.detail) detail = JSON.stringify(body.detail);
     throw new ApiError(response.status, detail);
   }
   return (await response.json()) as T;

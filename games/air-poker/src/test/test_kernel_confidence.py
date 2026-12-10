@@ -4,12 +4,24 @@ import unittest
 
 import numpy as np
 
-from src.engine.game import TEAM_0_METAL_CARDS, TEAM_1_METAL_CARDS
-from src.kernel.confidence import boxes, interval, intervals, log_mixture, tighten
-from src.kernel.exact import exact_kernel_counts
-from src.kernel.sampler import DIGIT, ROW_OFFSET, sample_round_classes, sample_sequence
-from src.kernel.table import HIDDEN, KernelCounts, Sequences, class_code
-from src.sensitivity.sampler import NOJ, TIE, W0, W0C, W1, W1C, HandTables
+from src.engine import TEAM_0_METAL_CARDS, TEAM_1_METAL_CARDS
+from src.kernel import (
+    DIGIT,
+    HIDDEN,
+    ROW_OFFSET,
+    KernelCounts,
+    Sequences,
+    boxes,
+    class_code,
+    exact_kernel_counts,
+    interval,
+    intervals,
+    log_mixture,
+    sample_round_classes,
+    sample_sequence,
+    tighten,
+)
+from src.sensitivity import NOJ, TIE, W0, W0C, W1, W1C, HandTables
 from src.test.test_kernel_dp import seeded_decks
 
 TABLES = HandTables()
@@ -40,7 +52,6 @@ class IntervalTest(unittest.TestCase):
             self.assertAlmostEqual(lo_r, 1 - hi, places=12)
             self.assertAlmostEqual(hi_r, 1 - lo, places=12)
         self.assertEqual(widths, sorted(widths, reverse=True))
-        # Normal scale at n = 1e4, p = 1/3: 2 * sqrt(2 log(1/alpha) p (1 - p) / n) = 0.067.
         self.assertLess(widths[-1], 0.08)
 
     def test_vectorized_intervals_match_the_scalar(self):
@@ -124,7 +135,7 @@ class TableTest(unittest.TestCase):
         np.testing.assert_array_equal(pooled[prefix_2][class_code((None, None))],
                                       table.revealed[2][prefix_2].sum(axis=0))
         same_three_rounds = sum(1 for s in shared[:3] if self.sequences.prefix_of_sequence[2, s] == prefix_2)
-        self.assertEqual(same_three_rounds, 2)  # the third sequence plays (36, 47) in round 3
+        self.assertEqual(same_three_rounds, 2)
         self.assertEqual(int(pooled[prefix_2][class_code((None, None))].sum()), 20_000 * same_three_rounds)
         lo, hi = table.boxes(2, 1e-3)
         self.assertEqual(lo.shape, (3600, 36, 6))

@@ -94,7 +94,6 @@ fn ladder_matches_the_numba_kernel_bit_for_bit() {
 
 #[test]
 fn lp_agrees_with_scipy_and_every_rung_brackets_it() {
-    // Both LP values are midpoints of certificates at most 1e-6 wide that contain the value.
     for (i, c) in cases().iter().enumerate() {
         let v = lp(&c.s, c.f)
             .filter(Certificate::certified)
@@ -151,16 +150,20 @@ fn rungs_return_certifying_strategies() {
 
 #[test]
 fn dead_band_build_matches_the_reference() {
-    const STOP: usize = 1082; // the dead-band anchor and its subtree: dead x dead classes
+    const DEAD_BAND_ANCHOR: usize = 1082;
     let t = Profiles::build();
-    let (values, routed) = build(&t, STOP, |_, _| ()).expect("the dead band certifies");
+    let (values, routed) = build(&t, DEAD_BAND_ANCHOR, |_, _| ()).expect("the dead band certifies");
     let expected = f64s("dead_band.bin");
     let mut solved = Vec::new();
     for pc in 0..N {
         assert_eq!(values.get(pc * (N + 1) + N), -1.0, "the WIN column");
         for pd in 0..N {
             let v = values.get(pc * (N + 1) + pd);
-            assert_eq!(v.is_nan(), t.phi[pc] + t.phi[pd] < STOP, "({pc}, {pd})");
+            assert_eq!(
+                v.is_nan(),
+                t.phi[pc] + t.phi[pd] < DEAD_BAND_ANCHOR,
+                "({pc}, {pd})"
+            );
             if !v.is_nan() {
                 assert!(v.abs() <= 1.0 + 1e-9);
                 solved.push((pc * N + pd, v));

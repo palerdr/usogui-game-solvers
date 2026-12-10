@@ -1,9 +1,4 @@
-// The four bars in the top-left corner and the clock block in the top-right.
-//
-// Rendered as DOM rather than into the canvas so the text stays crisp at any
-// device pixel ratio. Mirrors the columns `_player_column` built in the retired
-// terminal TUI (src/terminal/tui.py at 938fb25), folded into one corner so the
-// stage stays clear.
+// constraint: canvas text is a bitmap at the canvas's pixel size; DOM text stays crisp at any device pixel ratio.
 
 import type { PlayerView, Snapshot, Transcript } from "../types";
 import { escapeHtml } from "./escape";
@@ -17,6 +12,8 @@ const el = (id: string): HTMLElement => {
   return node;
 };
 
+const NEAR_FATAL_FRACTION = 0.8;
+
 /**
  * One bar. `gained` is the part of `value` added by the half-round just
  * resolved; it is drawn in red at the end of the fill so the result screen
@@ -28,8 +25,7 @@ function bar(value: number, maximum: number, gained = 0): string {
   const fraction = clamp(value);
   const kept = clamp(value - Math.max(0, gained));
   const added = fraction - kept;
-  // The vial is a countdown to a fatal dose, so a nearly-full bar is danger.
-  const hot = fraction >= 0.8 ? " hot" : "";
+  const hot = fraction >= NEAR_FATAL_FRACTION ? " hot" : "";
   const gain = added > 0 ? `<i class="gain" style="width:${(added * 100).toFixed(1)}%"></i>` : "";
   return `<span class="bar${hot}"><i style="width:${(kept * 100).toFixed(1)}%"></i>${gain}</span>`;
 }
@@ -74,7 +70,6 @@ export function drawHud(
       (snapshot.leap_window ? ' · <span class="leap">⚠ leap second</span>' : "") +
       "</div>",
   ];
-  // A hosted game stands alone, so a series line appears only once one exists.
   if (transcript && transcript.games.length > 1) {
     lines.push(`<div>Series <strong>${escapeHtml(tallyText(transcript.tally))}</strong></div>`);
   }

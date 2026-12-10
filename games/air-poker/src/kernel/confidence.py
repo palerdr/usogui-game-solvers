@@ -1,26 +1,11 @@
 """Time-uniform confidence sets for kernel entries from class counts alone.
 
-Each class indicator of an entry is a Bernoulli variable with mean ``p``, so the
-likelihood of ``k`` successes in ``n`` draws is known exactly and the mixture
-likelihood ratio
-
-    M_n(p) = m(k, n) / (p**k * (1 - p)**(n - k)),
-    m(k, n) = B(k + 1/2, n - k + 1/2) / B(1/2, 1/2)
-
-is a nonnegative martingale with mean one under ``p`` (Robbins' Beta mixture
-with the Krichevsky-Trofimov prior). By Ville's inequality
-``P(exists n: M_n(p) >= 1/alpha) <= alpha``, so
-
-    C_n = { p : p**k * (1 - p)**(n - k) >= alpha * m(k, n) }
-
-contains ``p`` at every ``n`` simultaneously with probability at least
-``1 - alpha``, whatever rule decides how many samples an entry receives. The
-set is an interval around ``k / n``. At ``k = 0`` it is
-``[0, 1 - (alpha * m(0, n))**(1/n)]``, about ``(log(1/alpha) + log(n)/2) / n``.
-
-A box for one entry takes each of the five reachable classes at level
-``alpha / 5`` and sets the unreachable tie class to zero; ``tighten`` then
-intersects the box with the simplex, which is implied and loses no validity.
+Each class indicator takes the Beta(1/2, 1/2) mixture confidence sequence of
+KERNEL.md, ``C_n = { p : p**k * (1 - p)**(n - k) >= alpha * m(k, n) }`` with
+``m(k, n) = B(k + 1/2, n - k + 1/2) / B(1/2, 1/2)``. It covers ``p`` at every
+``n`` at once with probability at least ``1 - alpha``. A box takes the five
+reachable classes at level ``alpha / 5`` and pins the tie class to zero;
+``tighten`` intersects the box with the simplex.
 """
 
 from __future__ import annotations
@@ -30,7 +15,7 @@ import math
 import numpy as np
 from numba import njit, prange
 
-from src.sensitivity.sampler import TIE
+from src.sensitivity import TIE
 
 ITERATIONS = 64
 
@@ -60,25 +45,25 @@ def interval(k, n, alpha):
     if k == 0:
         lo = 0.0
     else:
-        a, b = 0.0, mode  # likelihood below threshold at a, above at b
+        below, above = 0.0, mode
         for _ in range(ITERATIONS):
-            mid = 0.5 * (a + b)
+            mid = 0.5 * (below + above)
             if log_likelihood(mid, k, n) >= threshold:
-                b = mid
+                above = mid
             else:
-                a = mid
-        lo = a
+                below = mid
+        lo = below
     if k == n:
         hi = 1.0
     else:
-        a, b = mode, 1.0
+        above, below = mode, 1.0
         for _ in range(ITERATIONS):
-            mid = 0.5 * (a + b)
+            mid = 0.5 * (above + below)
             if log_likelihood(mid, k, n) >= threshold:
-                a = mid
+                above = mid
             else:
-                b = mid
-        hi = b
+                below = mid
+        hi = below
     return lo, hi
 
 

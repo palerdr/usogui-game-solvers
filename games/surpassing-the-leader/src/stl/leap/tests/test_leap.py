@@ -4,8 +4,10 @@ fallback, the sweep scheduler, the packed audit and the verified read path."""
 
 from __future__ import annotations
 
+import ctypes
 import inspect
 import json
+import platform
 import random
 import time
 from functools import lru_cache
@@ -17,30 +19,59 @@ import numpy as np
 import pytest
 from scipy.optimize import OptimizeResult, linprog
 
-from stl.dth import DEFAULT_PATH
-from stl.leap import StageResult, profile_index
-from tests.conftest import solve_stage
+from stl import leap
+from stl.dth import DEFAULT_PATH, Table
+from stl.game import (
+    LS_WINDOW_END,
+    LS_WINDOW_START,
+    TURN_DURATION_LEAP,
+    TURN_DURATION_NORMAL,
+    Game,
+    Player,
+    Referee,
+)
+from stl.leap import (
+    N_ALIVE,
+    WIN,
+    Fallback,
+    FallbackPool,
+    N,
+    PackedReader,
+    RevivalCache,
+    StageResult,
+    TableStore,
+    WarmLP,
+    certify_matrix,
+    child_clock,
+    child_key,
+    explicit_matrix,
+    forward_reachability,
+    is_leap_window,
+    is_window,
+    open_leap,
+    profile_index,
+    profiles,
+    run_full,
+    snap,
+    solve_lp,
+    stage_inputs,
+    stage_matrix,
+    turn_duration,
+)
+from stl.leap_kernel import sweep_batch
+from stl.tests.leap_reference import solve_stage
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from stl.leap import PackedReader
-
 DTH_PATH = DEFAULT_PATH
-ARTIFACT = Path(__file__).resolve().parents[1] / "artifacts" / "leap"
-
-
-# ──────────────────────────────────────────────────────────────────────
-# Protect the leap kernel, its clocks and its sweep scheduler.
-# ──────────────────────────────────────────────────────────────────────
+ARTIFACT = Path(__file__).resolve().parents[4] / "artifacts" / "leap"
 
 
 def evaluate_states(
     key: tuple[str, int], pairs: np.ndarray, dth: np.ndarray
 ) -> np.ndarray:
     """Evaluate bounded test subtrees without sweeping a key."""
-    from stl.leap import WIN, child_key, is_window, profiles
-
     p = profiles()
 
     @lru_cache(None)
@@ -93,9 +124,6 @@ def lp(s: np.ndarray, f: float, window: bool) -> float:
 
 
 def test_clock_matches_engine() -> None:
-    from stl.game import Game, Player, Referee
-    from stl.leap import child_clock, snap
-
     rng = random.Random(381)
     for clock in [720, 3420, 3479, 3480, 3539, 3540, 3599, 3600, 3601]:
         for half in (1, 2):
@@ -115,14 +143,6 @@ def test_clock_matches_engine() -> None:
 
 
 def test_leap_window_is_closed_and_turn_duration_agrees() -> None:
-    from stl.game import (
-        LS_WINDOW_END,
-        LS_WINDOW_START,
-        TURN_DURATION_LEAP,
-        TURN_DURATION_NORMAL,
-    )
-    from stl.leap import is_leap_window, turn_duration
-
     expected = {
         LS_WINDOW_START - 1: False,
         LS_WINDOW_START: True,
@@ -139,15 +159,11 @@ def test_leap_window_is_closed_and_turn_duration_agrees() -> None:
 
 @pytest.mark.parametrize(("limit", "expected"), [(1500, 570612), (1800, 12971150)])
 def test_forward_counts(limit: int, expected: int) -> None:
-    from stl.leap import forward_reachability
-
     assert sum(forward_reachability(limit=limit).counts.values()) == expected
 
 
 @pytest.mark.slow
 def test_forward_counts_full(tmp_path: Path) -> None:
-    from stl.leap import forward_reachability
-
     r = forward_reachability(directory=tmp_path)
     assert sum(r.counts.values()) == 9453333117
     assert r.by_type == {"H1": 4180634990, "H2": 4188677815, "REV": 1084020312}
@@ -171,10 +187,11 @@ def synthetic(
 ) -> tuple[
     np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray
 ]:
+    """Return a batch of n classes whose monotone child payoffs exercise the
+    nonnegative equalizer certificate."""
     rng = np.random.default_rng(1981)
     pcs = np.arange(n, dtype=np.int32) % 17
     pds = np.arange(n, dtype=np.int32) % 23
-    # Monotone payoffs exercise the nonnegative equalizer certificate.
     children = np.sort(rng.uniform(-0.7, 0.7, (23, 61)), axis=1)
     fail = np.full((23, 2), 0.8)
     cols = np.tile(np.arange(60, dtype=np.int32), (17, 1))
@@ -188,8 +205,6 @@ def run_kernel(
     window: bool = False,
     tolerance: float = 1e-6,
 ) -> tuple[np.ndarray, np.ndarray, int]:
-    from stl.leap_kernel import sweep_batch
-
     out = np.empty(len(args[0]))
     kind = np.empty(len(out), dtype=np.uint8)
     pcs, pds, children, failed_children, cols, fcols, rev = args
@@ -290,8 +305,6 @@ def dth() -> np.ndarray:
 
 @pytest.mark.slow
 def test_dth_full_parity(dth: np.ndarray) -> None:
-    from stl.leap import N, profiles
-
     p = profiles()
     start = time.perf_counter()
     worst = 0.0
@@ -308,8 +321,6 @@ def test_dth_full_parity(dth: np.ndarray) -> None:
 
 @pytest.mark.parametrize("key", [("H1", 59), ("H2", 56), ("H1", 56)])
 def test_exact_dth_keys(key: tuple[str, int], dth: np.ndarray) -> None:
-    from stl.leap import N
-
     rng = np.random.default_rng(826)
     pairs = rng.integers(0, N, (200, 2), dtype=np.int32)
     values = evaluate_states(key, pairs, dth)
@@ -317,8 +328,6 @@ def test_exact_dth_keys(key: tuple[str, int], dth: np.ndarray) -> None:
 
 
 def test_window_states_vs_lp(dth: np.ndarray) -> None:
-    from stl.leap import N, profiles
-
     p = profiles()
     rng = np.random.default_rng(296)
     pairs = rng.integers(0, N, (200, 2), dtype=np.int32)
@@ -330,8 +339,6 @@ def test_window_states_vs_lp(dth: np.ndarray) -> None:
 
 
 def test_subtree_vs_naive(dth: np.ndarray) -> None:
-    from stl.leap import N_ALIVE, WIN, child_clock, profiles
-
     p = profiles()
 
     @lru_cache(None)
@@ -365,8 +372,6 @@ def test_subtree_vs_naive(dth: np.ndarray) -> None:
 
 
 def test_store_pack_round_trip(tmp_path: Path) -> None:
-    from stl.leap import N, TableStore
-
     store = TableStore(tmp_path)
     a = store.create(("REV", 3420))
     a[3, 4] = 0.25
@@ -382,9 +387,6 @@ def test_store_pack_round_trip(tmp_path: Path) -> None:
 
 
 def test_kernel_rounding_mode() -> None:
-    import ctypes
-    import platform
-
     if platform.system() != "Darwin" or platform.machine() != "arm64":
         pytest.skip("this test uses Darwin ARM64 fenv constants")
     libc = ctypes.CDLL(None)
@@ -398,8 +400,6 @@ def test_kernel_rounding_mode() -> None:
 
 
 def test_hot_horizon(tmp_path: Path) -> None:
-    from stl.leap import TableStore
-
     store = TableStore(tmp_path)
     a = store.create(("REV", 3600))
     a[0, 0] = 0.75
@@ -440,9 +440,6 @@ def test_oracle_recurrence_overflow_uses_lp() -> None:
 def test_scheduler_sends_kernel_failures_to_highs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dth: np.ndarray
 ) -> None:
-    from stl import leap as build
-    from stl.leap import N, solve_lp
-
     calls = []
 
     def fail_kernel(*args: Any) -> int:
@@ -455,25 +452,18 @@ def test_scheduler_sends_kernel_failures_to_highs(
         calls.append(args[2])
         return solve_lp(*args)
 
-    monkeypatch.setattr(build, "sweep_batch", fail_kernel)
-    monkeypatch.setattr(build, "solve_lp", highs)
+    monkeypatch.setattr(leap, "sweep_batch", fail_kernel)
+    monkeypatch.setattr(leap, "solve_lp", highs)
     bits = np.zeros((N, 23), np.uint8)
     bits[0, 0] = 1
-    record = build.sweep_key(("REV", 3600), bits, build.TableStore(tmp_path), dth)
+    record = leap.sweep_key(("REV", 3600), bits, leap.TableStore(tmp_path), dth)
     assert calls == [True]
     assert record["states"] == record["failures"] == 1
     assert record["lp_seconds"] > 0
 
 
-# ──────────────────────────────────────────────────────────────────────
-# We check warm HiGHS solves and exact fallback reuse against scalar LPs.
-# ──────────────────────────────────────────────────────────────────────
-
-
 @pytest.mark.parametrize("window", [False, True])
 def test_warm_highs_matches_scalar_lp(window: bool) -> None:
-    from stl.leap import WarmLP, solve_lp
-
     solver = WarmLP(window)
     rng = np.random.default_rng(7941)
     for _ in range(40):
@@ -488,8 +478,6 @@ def test_warm_highs_matches_scalar_lp(window: bool) -> None:
 
 
 def test_fallback_cache_requires_same_children_and_roles() -> None:
-    from stl.leap import RevivalCache
-
     cache = RevivalCache()
     pcs = np.array([0, 1], np.int32)
     pds = np.array([0, 0], np.int32)
@@ -504,8 +492,6 @@ def test_fallback_cache_requires_same_children_and_roles() -> None:
 
 
 def test_parallel_fallback_matches_oracle(tmp_path: Path) -> None:
-    from stl.leap import FallbackPool, N, profiles, solve_lp
-
     rng = np.random.default_rng(452)
     p = profiles()
     succ = rng.uniform(-1, 1, (2, N + 1))
@@ -536,8 +522,6 @@ def test_parallel_fallback_matches_oracle(tmp_path: Path) -> None:
 
 
 def test_fallback_reuses_only_certified_identical_stages(tmp_path: Path) -> None:
-    from stl.leap import Fallback, N
-
     for name in ("succ", "fail"):
         table = np.lib.format.open_memmap(
             tmp_path / f"{name}.npy", mode="w+", dtype=float, shape=(1, N + 1)
@@ -577,12 +561,9 @@ def test_fallback_reuses_only_certified_identical_stages(tmp_path: Path) -> None
 def test_scheduler_routes_failed_classes_to_parallel_highs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from stl import leap as b
-    from stl.leap import Fallback
-
     rng = np.random.default_rng(87)
     child = np.lib.format.open_memmap(
-        tmp_path / "child.npy", mode="w+", shape=(1, b.N + 1), dtype=float
+        tmp_path / "child.npy", mode="w+", shape=(1, leap.N + 1), dtype=float
     )
     child[:] = rng.uniform(-1, 1, child.shape)
     child[:, -1] = -1.0
@@ -590,7 +571,7 @@ def test_scheduler_routes_failed_classes_to_parallel_highs(
     output = np.lib.format.open_memmap(
         tmp_path / "output.npy", mode="w+", shape=(1, 1), dtype=float
     )
-    store = b.TableStore(tmp_path / "tables")
+    store = leap.TableStore(tmp_path / "tables")
     monkeypatch.setattr(store, "create", lambda key: output)
     monkeypatch.setattr(store, "load", lambda key: child)
 
@@ -599,11 +580,11 @@ def test_scheduler_routes_failed_classes_to_parallel_highs(
         args[-1][:] = 255
         return len(args[0])
 
-    monkeypatch.setattr(b, "sweep_batch", reject)
-    bitmap = np.zeros((b.N, (b.N + 7) // 8), np.uint8)
+    monkeypatch.setattr(leap, "sweep_batch", reject)
+    bitmap = np.zeros((leap.N, (leap.N + 7) // 8), np.uint8)
     bitmap[0, 0] = 1
     with Fallback(workers=1) as fallback:
-        record = b.sweep_key(
+        record = leap.sweep_key(
             ("H1", 56),
             bitmap,
             store,
@@ -612,8 +593,8 @@ def test_scheduler_routes_failed_classes_to_parallel_highs(
             full=True,
             fallback=fallback,
         )
-    p = b.profiles()
-    expected = b.solve_lp(
+    p = leap.profiles()
+    expected = leap.solve_lp(
         -child[0, p.succ[0]],
         p.rev[0] * -child[0, p.fail[0]] + 1 - p.rev[0],
         False,
@@ -624,9 +605,7 @@ def test_scheduler_routes_failed_classes_to_parallel_highs(
 
 
 def test_lp_retries_unknown_simplex_status_with_ipm() -> None:
-    from stl.leap import solve_lp
-
-    # We retain the REV[2933] matrix that triggered a HiGHS Unknown status.
+    """Solve the retained REV[2933] matrix, which gave a HiGHS Unknown status."""
     s = np.array(
         [
             0.5607424418891126,
@@ -697,11 +676,7 @@ def test_lp_retries_unknown_simplex_status_with_ipm() -> None:
 
 
 def test_audit_retries_unknown_status_with_ipm(monkeypatch: pytest.MonkeyPatch) -> None:
-    from types import SimpleNamespace
-
-    from stl import leap as audit
-
-    original = audit.linprog
+    original = leap.linprog
     methods = []
 
     def first_unknown(*args: Any, **kwargs: Any) -> OptimizeResult | SimpleNamespace:
@@ -710,17 +685,15 @@ def test_audit_retries_unknown_status_with_ipm(monkeypatch: pytest.MonkeyPatch) 
             return SimpleNamespace(success=False, message="Unknown")
         return original(*args, **kwargs)
 
-    monkeypatch.setattr(audit, "linprog", first_unknown)
-    result = audit.certify_matrix(np.array([[1.0, -1.0], [-1.0, 1.0]]))
+    monkeypatch.setattr(leap, "linprog", first_unknown)
+    result = leap.certify_matrix(np.array([[1.0, -1.0], [-1.0, 1.0]]))
     assert methods == ["highs", "highs-ipm"]
     assert result["gap"] < 1e-8
     assert abs(result["value"]) < 1e-8
 
 
 def test_lp_and_audit_retry_centered_matrix() -> None:
-    from stl.leap import certify_matrix, solve_lp, stage_matrix
-
-    # We retain the H2[46] matrix that defeated both unshifted HiGHS methods.
+    """Solve the retained H2[46] matrix, which defeated both unshifted HiGHS methods."""
     s = np.array(
         [
             -0.6599336293341775,
@@ -795,8 +768,6 @@ def test_lp_and_audit_retry_centered_matrix() -> None:
 
 
 def test_lp_retries_first_success_offset_and_returns_support() -> None:
-    from stl.leap import certify_matrix, solve_lp, stage_matrix
-
     s = np.array(
         [
             0.30501604147760514,
@@ -872,8 +843,6 @@ def test_lp_retries_first_success_offset_and_returns_support() -> None:
 
 
 def test_parallel_pool_returns_seed_supports(tmp_path: Path) -> None:
-    from stl.leap import FallbackPool, N, profiles, solve_lp
-
     p = profiles()
     rng = np.random.default_rng(907)
     a = rng.uniform(-0.5, 0.5, (2, N + 1))
@@ -908,8 +877,6 @@ def test_parallel_pool_returns_seed_supports(tmp_path: Path) -> None:
 
 
 def test_support_refresh_batches_use_available_workers(tmp_path: Path) -> None:
-    from stl.leap import FallbackPool
-
     jobs = []
 
     class Executor:
@@ -935,42 +902,33 @@ def test_support_refresh_batches_use_available_workers(tmp_path: Path) -> None:
     assert len(jobs) == 4
 
 
-# ──────────────────────────────────────────────────────────────────────
-# We test the full sweep and packed-value audit before running the opening.
-# ──────────────────────────────────────────────────────────────────────
-
-
 def test_full_mode_crosses_calibration_floor(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from stl import leap as b
-
     path = DTH_PATH
     if not path.exists():
         pytest.skip("DTH artifact unavailable")
     dth = np.load(path, mmap_mode="r")
-    store = b.TableStore(tmp_path)
+    store = leap.TableStore(tmp_path)
     output = np.lib.format.open_memmap(
         tmp_path / "one.npy", mode="w+", shape=(1, 1), dtype=float
     )
     monkeypatch.setattr(store, "create", lambda key: output)
     monkeypatch.setattr(store, "load", lambda key: dth)
-    bits = np.zeros((b.N, (b.N + 7) // 8), np.uint8)
+    bits = np.zeros((leap.N, (leap.N + 7) // 8), np.uint8)
     bits[0, 0] = 1
     with pytest.raises(ValueError, match="3420"):
-        b.sweep_key(("H1", 56), bits, store, dth, min_clock=720)
-    result = b.sweep_key(("H1", 56), bits, store, dth, min_clock=720, full=True)
+        leap.sweep_key(("H1", 56), bits, store, dth, min_clock=720)
+    result = leap.sweep_key(("H1", 56), bits, store, dth, min_clock=720, full=True)
     assert result["states"] == 1
     assert result["failures"] == 0
     assert abs(output[0, 0] - dth[0, 0]) < 1e-9
     with pytest.raises(ValueError, match="720"):
-        b.sweep_key(("H1", 11), bits, store, dth, min_clock=660, full=True)
+        leap.sweep_key(("H1", 11), bits, store, dth, min_clock=660, full=True)
 
 
 @pytest.fixture
 def small_packed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple:
-    from stl import leap
-
     a = b = leap
     monkeypatch.setattr(leap, "N", 400)
     key = ("REV", 3600)
@@ -1031,8 +989,6 @@ def test_packed_audit_checks_membership_and_values(small_packed: tuple) -> None:
 
 
 def test_explicit_lp_certifies_both_policies() -> None:
-    from stl.leap import certify_matrix
-
     result = certify_matrix(np.array([[1.0, -1.0], [-1.0, 1.0]]))
     assert abs(result["value"]) < 1e-12
     assert result["gap"] <= 1e-6
@@ -1041,8 +997,6 @@ def test_explicit_lp_certifies_both_policies() -> None:
 
 
 def test_audit_uses_root_roles_and_reset_columns() -> None:
-    from stl.leap import stage_inputs
-
     calls = []
 
     class Reader:
@@ -1067,28 +1021,25 @@ def test_audit_uses_root_roles_and_reset_columns() -> None:
 def test_full_sweep_groups_compressed_failure_tables(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from stl import leap as b
-    from stl.leap import profiles
-
     path = DTH_PATH
     if not path.exists():
         pytest.skip("DTH artifact unavailable")
     dth = np.load(path, mmap_mode="r")
     p = profiles()
-    first = np.full((b.N, 184), 0.1)
+    first = np.full((leap.N, 184), 0.1)
     first[:, -1] = -1.0
-    second = np.full((b.N, 184), 0.7)
+    second = np.full((leap.N, 184), 0.7)
     second[:, -1] = -1.0
-    store = b.TableStore(tmp_path)
+    store = leap.TableStore(tmp_path)
     output = np.lib.format.open_memmap(
         tmp_path / "out.npy", mode="w+", shape=(2, 1), dtype=float
     )
     monkeypatch.setattr(store, "create", lambda key: output)
     children = {("H2", 12): dth, ("REV", 1020): first, ("REV", 1021): second}
     monkeypatch.setattr(store, "load", lambda key: children[key])
-    bits = np.zeros((b.N, (b.N + 7) // 8), np.uint8)
+    bits = np.zeros((leap.N, (leap.N + 7) // 8), np.uint8)
     bits[:2, 0] = 1
-    result = b.sweep_key(("H1", 12), bits, store, dth, min_clock=720, full=True)
+    result = leap.sweep_key(("H1", 12), bits, store, dth, min_clock=720, full=True)
     assert result["states"] == 2
     for pc, fail_value in [(0, 0.1), (1, 0.7)]:
         expected = solve_stage(
@@ -1098,10 +1049,6 @@ def test_full_sweep_groups_compressed_failure_tables(
         )
         assert abs(output[pc, 0] - expected.value) < 1e-9
 
-
-# ──────────────────────────────────────────────────────────────────────
-# We test open_leap, the verified read path into a completed leap artifact.
-# ──────────────────────────────────────────────────────────────────────
 
 needs_artifact = pytest.mark.skipif(
     not (ARTIFACT / "report.json").is_file() or not DTH_PATH.is_file(),
@@ -1114,7 +1061,6 @@ def fake_artifact(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> tuple[Path, Path, dict]:
     """A completed report and a small DTH double for reader unit tests."""
-    from stl import leap
 
     dth = tmp_path / "V.npy"
     np.save(dth, np.arange(6, dtype=np.float64).reshape(2, 3))
@@ -1137,8 +1083,6 @@ def fake_artifact(
 def test_open_leap_requires_a_complete_checked_result(
     fake_artifact: tuple[Path, Path, dict], tmp_path: Path
 ) -> None:
-    from stl.leap import open_leap
-
     artifact, dth, report = fake_artifact
     open_leap(artifact, dth=dth)
     with pytest.raises(FileNotFoundError, match="report"):
@@ -1157,9 +1101,6 @@ def test_open_leap_requires_a_complete_checked_result(
 def test_open_leap_validates_the_dth_table(
     fake_artifact: tuple[Path, Path, dict], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from stl import leap
-    from stl.dth import Table
-
     artifact, dth, _ = fake_artifact
     monkeypatch.setattr(leap, "Table", Table)
     with pytest.raises(ValueError, match="is not float64"):
@@ -1167,8 +1108,6 @@ def test_open_leap_validates_the_dth_table(
 
 
 def test_full_build_rejects_existing_output(tmp_path: Path) -> None:
-    from stl.leap import run_full
-
     saved = tmp_path / "saved.npy"
     saved.write_bytes(b"existing result")
     with pytest.raises(FileExistsError, match="empty output"):
@@ -1180,8 +1119,6 @@ def test_full_build_rejects_existing_output(tmp_path: Path) -> None:
 def test_cold_pack_keeps_the_dependency_horizon(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from stl import leap
-
     monkeypatch.setattr(leap, "N", 8)
     store = leap.TableStore(tmp_path)
     for key in (("REV", 3599), ("REV", 3600)):
@@ -1199,9 +1136,7 @@ def test_cold_pack_keeps_the_dependency_horizon(
 
 
 def test_default_paths_come_from_the_repository() -> None:
-    from stl import leap
-
-    root = Path(leap.__file__).resolve().parents[2]
+    root = Path(leap.__file__).resolve().parents[3]
     assert root / "artifacts" / "leap" == leap.DEFAULT_ARTIFACT
     assert root / "artifacts" / "dth" / "V.npy" == DEFAULT_PATH
     defaults = inspect.signature(leap.open_leap).parameters
@@ -1212,8 +1147,6 @@ def test_default_paths_come_from_the_repository() -> None:
 def test_profile_and_column_lookups_reject_missing_profiles(
     fake_artifact: tuple[Path, Path, dict],
 ) -> None:
-    from stl.leap import WIN, open_leap, profiles
-
     artifact, dth, _ = fake_artifact
     table = open_leap(artifact, dth=dth)
     p = profiles()
@@ -1234,7 +1167,6 @@ def test_stage_enforces_the_1e6_residual_and_gap_gates(
 
     A stored 0.0 makes the 1e-6 residual exact.
     """
-    from stl.leap import open_leap
 
     artifact, dth, _ = fake_artifact
     table = open_leap(artifact, dth=dth)
@@ -1273,19 +1205,13 @@ def test_stage_enforces_the_1e6_residual_and_gap_gates(
 
 @needs_artifact
 def test_reader_reproduces_the_h1_strategy_records() -> None:
-    """Reproduce the 16 archived Figure 3 records, minutes 44-59, via the reader."""
-    from stl.leap import (
-        PackedReader,
-        certify_matrix,
-        explicit_matrix,
-        open_leap,
-        stage_inputs,
-    )
+    """Reproduce the 16 archived Figure 3 records, minutes 44-59, via the reader.
 
+    The test rebuilds each record from the packed tables and the audit LP directly.
+    """
     table = open_leap()
     checker = profile_index(st=60, ttd=120)
     dropper = profile_index(st=0, ttd=180)
-    # We rebuild each record from the packed tables and the audit LP directly.
     packed = PackedReader(ARTIFACT / "tables")
     dth = np.load(DTH_PATH, mmap_mode="r")
     for minute in range(44, 60):
@@ -1309,8 +1235,6 @@ def test_reader_reproduces_the_h1_strategy_records() -> None:
 
 @needs_artifact
 def test_reader_maps_revival_columns_and_certifies_window_stages() -> None:
-    from stl.leap import PackedReader, is_window, open_leap, profiles
-
     table = open_leap(ARTIFACT, dth=DTH_PATH)
     packed = PackedReader(ARTIFACT / "tables")
     rng = np.random.default_rng(93482)

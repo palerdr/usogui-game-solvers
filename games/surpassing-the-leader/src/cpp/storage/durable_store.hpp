@@ -10,7 +10,7 @@ namespace dth {
 
 inline constexpr std::int32_t kInitialCompletedPotential = 1'201;
 
-// One open file whose bytes are directly exposed through virtual memory.
+/// One open file whose bytes are directly exposed through virtual memory.
 class MappedFile {
 public:
     static MappedFile create(

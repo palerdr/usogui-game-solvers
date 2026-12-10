@@ -86,7 +86,6 @@ fn sizes_match_python() {
 
 #[test]
 fn d1_matches_the_object_tree_constants() {
-    // kNodes, kLeaves, kP0Wins, kP1Wins, kDraws and the information sets of tree.py.
     let layers = tree::build(1).expect("positive horizon");
     let sizes = tree::sizes(&layers);
     assert_eq!(

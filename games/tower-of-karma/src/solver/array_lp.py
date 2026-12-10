@@ -15,15 +15,24 @@ import numpy as np
 from scipy.optimize import linprog
 from scipy.sparse import coo_matrix, csr_matrix, hstack
 
+from src.solver.cfr_plus import normalize
 from src.solver.public_tree import HANDS, Layer
 
 
 @dataclass(frozen=True, slots=True)
 class SequenceForm:
-    offset: tuple[list, list]  # offset[p][d] of player p's sequences on layer d
+    """Sequence-form matrices of the public-tree LP.
+
+    offset[p][d] is the index of player p's first sequence on layer d. payoff
+    holds P0's payoff by (P0 sequence, P1 sequence). In flow[p], row 0 fixes
+    the empty sequence to 1, row 1 makes the bead choices sum to the empty
+    sequence, and each later row is one information set.
+    """
+
+    offset: tuple[list, list]
     count: tuple[int, int]
-    payoff: csr_matrix  # P0's payoff by (P0 sequence, P1 sequence)
-    flow: tuple[csr_matrix, csr_matrix]  # row 0 fixes the empty sequence; one row per information set
+    payoff: csr_matrix
+    flow: tuple[csr_matrix, csr_matrix]
 
 
 def current_sequence(layers: list[Layer], offset, d: int, q: int) -> np.ndarray:
@@ -31,7 +40,7 @@ def current_sequence(layers: list[Layer], offset, d: int, q: int) -> np.ndarray:
     layer = layers[d]
     hand = layer.slot_hand[q].astype(np.int64)
     if d == 0:
-        return hand  # sequence x chooses x beads
+        return hand
     up = layer.slot_parent[q]
     if layers[d - 1].actor == q:
         action = layer.total[layer.slot_node[q]].astype(np.int64) - hand - 1
@@ -61,7 +70,6 @@ def build_sequence_form(layers: list[Layer]) -> SequenceForm:
 
     flows = []
     for p in (0, 1):
-        # Row 0: empty sequence = 1. Row 1: the bead choice sums to the empty sequence.
         r = [np.array([0, 1] + [1] * HANDS)]
         c = [np.array([0, 0] + list(range(1, 1 + HANDS)))]
         v = [np.array([1.0, -1.0] + [1.0] * HANDS)]
@@ -135,8 +143,6 @@ def plan_behavior(form: SequenceForm, layers: list[Layer], p: int, plan: np.ndar
 
     Negative noise is clipped. An unreached information set plays uniformly.
     """
-    from src.solver.cfr_plus import normalize
-
     plan = np.maximum(np.asarray(plan, dtype=float), 0.0)
     choose[p] = normalize(plan[1 : 1 + HANDS])
     for d, layer in enumerate(layers):

@@ -1,14 +1,17 @@
 # Hal: two live providers, one research record
 
-`src/stl/hal.py` owns Exact and Translated Hal. `make_hal(kind, table)` accepts
+`src/stl/hal/__init__.py` owns Exact and Translated Hal. `make_hal(kind, table)` accepts
 `exact` or `translated`; the hosted game always serves Translated. Both use
 `stl.dth.Table` for the certified pure-DTH stage and continuation.
 
 Exact returns its equilibrium. Translated scores a mixture of public-history
 experts, including copy and mirror offsets from Hal's prior actions, and
 best-responds to the forecast in that stage. Its 13 selected settings are
-inline defaults. Expert and offset retention are 0.97; learning rate is 1.25.
-It is an empirical exploiter with no full-game safety or human-win-rate claim.
+inline defaults in `TRANSLATED_HAL_V1`. The translated-Hal study selected them
+as candidate `offset_slow`. They previously lived in
+`src/arena/config/translated_hal_v1_selection.json`. Expert and offset
+retention are 0.97; learning rate is 1.25. It is an empirical exploiter with
+no full-game safety or human-win-rate claim.
 
 The model scores predictions before the reveal and updates afterward. At a
 leap turn it uses DTH equilibrium, leaves Baku's action 61 legal, skips the
@@ -17,7 +20,7 @@ prior evidence. No provider claims to optimize action 61.
 
 Hosted opponent memory survives across games through its serialized checkpoint.
 Command-log replay and compare-and-set govern accepted state; a changed code
-version ends old sessions. `tests/hal_trace.json` pins the translated decision
+version ends old sessions. `src/stl/hal/tests/hal_trace.json` pins the translated decision
 trace, including leap turns and a memory round trip. Server tests cover
 checkpoint replay and isolation.
 

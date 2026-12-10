@@ -48,10 +48,9 @@ def merged_guarantee(
     payoff = build_payoff(tree, index)
     own_flow, own_rhs = build_flow(own)
     opp_flow, _ = build_flow(index.players[1 - player])
-    # Guarantee LP in unified form: min w_0  s.t.  G r - H^T w <= 0 and own flow.
     gmat = payoff.tocsr() if player == Player.P1 else (-payoff.T).tocsr()
     hmat_t = opp_flow.T.tocsr()
-    sign = 1 if player == Player.P1 else -1  # converts w_0 to a P0-value
+    to_p0_value = 1 if player == Player.P1 else -1
     n_own, m_opp = len(own.sequences), opp_flow.shape[0]
 
     layer = last_layer(own)
@@ -76,7 +75,6 @@ def merged_guarantee(
     values: list[float] = []
     s_vec = np.zeros(n_s)
     for _ in range(rounds):
-        # LP1: merged last-layer behavior s, earlier layers fixed to plan.
         base = plan.copy()
         base[list(last_seqs)] = 0.0
         rows, cols, vals = [], [], []
@@ -92,10 +90,9 @@ def merged_guarantee(
         a_eq = hstack([coo_matrix((np.ones(n_s), ([c_ // n_act for c_ in eq_rows], eq_rows)), shape=(len(keys), n_s)).tocsr(), csr_matrix((len(keys), m_opp))]).tocsr()
         res = _lp(c, a_ub, -(gmat @ base), a_eq, np.ones(len(keys)), m_opp)
         s_vec = res.x[:n_s]
-        values.append(sign * res.x[n_s])
+        values.append(to_p0_value * res.x[n_s])
         plan = base + mmat @ s_vec
 
-        # LP2: earlier layers z, merged behavior fixed to s.
         rows, cols, vals = [], [], []
         for s in early:
             rows.append(s), cols.append(early_pos[s]), vals.append(1.0)
@@ -111,6 +108,6 @@ def merged_guarantee(
         a_ub = hstack([gmat @ nmat, -hmat_t]).tocsr()
         a_eq = hstack([flow_z, csr_matrix((len(keep_rows), m_opp))]).tocsr()
         res = _lp(c, a_ub, np.zeros(gmat.shape[0]), a_eq, own_rhs[keep_rows], m_opp)
-        values.append(sign * res.x[len(early)])
+        values.append(to_p0_value * res.x[len(early)])
         plan = nmat @ res.x[: len(early)]
     return values, plan

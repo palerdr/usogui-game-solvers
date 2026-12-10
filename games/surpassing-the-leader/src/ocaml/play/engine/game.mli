@@ -63,13 +63,13 @@ val config : t -> Config.t
     8:00:00. *)
 val game_clock : t -> int
 
-(** [round_num game] is the current zero-indexed round number. *)
+(** [round_num game] is the current round number, starting at 1. *)
 val round_num : t -> int
 
 (** [current_half game] is the half currently about to be played. *)
 val current_half : t -> Domain.half_index
 
-(** [history game] is the resolved half-round history in play order. *)
+(** [history game] is the resolved half-round history, newest first. *)
 val history : t -> half_round_record list
 
 (** [get_player_state game player] is the current state for [player]. *)

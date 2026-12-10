@@ -6,14 +6,6 @@ import Mathlib
 This module fixes the matrix-game conventions that every solver certificate
 uses. The row player maximizes and the column player minimizes the payoff
 `p ⬝ᵥ (M *ᵥ q)`. A mixed strategy is a point of `simplex ι`.
-
-For a row strategy `p`, `lowerBound M p` is the smallest column payoff
-`min_j (pᵀ M)_j`; the row player guarantees it. For a column strategy `q`,
-`upperBound M q` is the largest row payoff `max_i (M q)_i`; the column player
-holds the payoff to it. Weak duality gives `lowerBound M p ≤ upperBound M q`.
-The von Neumann minimax theorem (derived here from Mathlib's Sion theorem)
-makes the lower and upper values equal; `value M` is that common number.
-
 The solver certificate is `certificate_encloses_value`: any feasible pair
 encloses the value, so a gap of at most `ε` puts the midpoint within `ε / 2`
 of the value.
@@ -312,7 +304,6 @@ theorem abs_value_sub_le (M M' : Matrix m n ℝ) {δ : ℝ} (h : ∀ i j, |M i j
     have hA : value A = lowerBound A p :=
       le_antisymm ((certificate_encloses_value A hp hq).2.trans_eq hopt)
         (certificate_encloses_value A hp hq).1
-    -- the row player's optimal strategy in `A` loses at most `δ` in `B`
     have hcol : ∀ j, (p ᵥ* A) j - δ ≤ (p ᵥ* B) j := by
       intro j
       have hdiff : (p ᵥ* (A - B)) j ≤ δ := by

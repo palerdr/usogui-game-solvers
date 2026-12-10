@@ -67,27 +67,20 @@ let test_action_primitives () =
   expect_exception "check action above cap" E.Invalid_Joint_Action (fun () ->
       E.validate_join_action (1, 61))
 
-(* States are (checker_load, checker_ttd, dropper_load, dropper_ttd). *)
-
 let test_successful_transition () =
-  (* Checker (10, 20), Dropper (30, 40); drop 10, check 20 squanders 11. *)
   let branches = E.successful_check_branches (10, 20, 30, 40) (10, 20) in
   check_approx "successful branch mass" 1.0 (branch_mass branches);
   let branch = only_branch "successful transition" branches in
   check_approx "successful branch probability" 1.0 branch.probability;
-  (* The seats swap: the old Dropper checks next, and the old Checker drops
-     carrying its new load of 10 + 11. *)
   expect_live "successful successor" (30, 40, 21, 20) branch
 
 let test_failed_transition () =
-  (* Checker (0, 0) takes the injection, so revival is the surface maximum. *)
   let branches = E.failed_check_branches (0, 0, 10, 20) (20, 10) in
   check_approx "failed branch mass" 1.0 (branch_mass branches);
   check "failed transition has revival and death branches"
     (Array.length branches = 2);
   let live, dead = (branches.(0), branches.(1)) in
   check_approx "revival branch probability" 0.95 live.probability;
-  (* The revived Checker drops next at load 0, carrying the 60-second dose. *)
   expect_live "revival successor" (10, 20, 0, 60) live;
   check_approx "death branch probability" 0.05 dead.probability;
   expect_terminal "death payoff" 1.0 dead;
@@ -95,8 +88,6 @@ let test_failed_transition () =
   expect_terminal "ineligible failed check" 1.0 (only_branch "fatal" fatal)
 
 let test_payoff_matrix_and_lp () =
-  (* Checker load 299: every successful check overflows the cylinder and every
-     failed one is an ineligible dose, so the whole matrix is a Dropper win. *)
   let terminal_state = (299, 0, 10, 20) in
   let matrix = E.payoff_matrix terminal_state in
   check "matrix has 60 rows" (Array.length matrix = 60);
@@ -128,10 +119,6 @@ let test_payoff_matrix_and_lp () =
     (Invalid_argument "matrix payoffs must be finite values in [-1, 1]")
     (fun () -> M.solve invalid_payoffs)
 
-(* Both games above are symmetric and solved by the uniform mixture, so they
-   pass even for a solver that stops at the wrong vertex. These do not: their
-   values are fixed by antisymmetry and by a saddle point, and each needs a
-   pivot the previous hand-rolled tableau could not make. *)
 let test_asymmetric_known_values () =
   let raw i j =
     (float_of_int (((i * 37) + (j * 11)) mod 101) /. 101.0) -. 0.5
@@ -140,12 +127,7 @@ let test_asymmetric_known_values () =
     Array.init 60 (fun i ->
         Array.init 60 (fun j -> (raw i j -. raw j i) /. 2.0))
   in
-  (* A = -A^T means either player can steal the other's mixture, so the value is
-     exactly zero. *)
   check_approx "skew-symmetric game is fair" 0.0 (M.solve skew_symmetric);
-  (* [[1; 0]; [0; -1]] has a pure saddle at (row 0, column 1) worth 0. The
-     padding rows are strictly dominated and the padding columns hand the
-     Dropper 1, so the padded game keeps that value. *)
   let padded_saddle =
     Array.init 60 (fun i ->
         Array.init 60 (fun j ->
@@ -157,9 +139,6 @@ let test_asymmetric_known_values () =
   in
   check_approx "padded saddle point" 0.0 (M.solve padded_saddle)
 
-(* A matrix with the shape Exact.payoff_matrix actually produces: a constant
-   failed-check block below the diagonal, and a value that depends only on
-   inclusive squandered time on and above it. *)
 let transition_class_matrix failed successes =
   Array.init 60 (fun drop ->
       Array.init 60 (fun check ->
@@ -179,8 +158,6 @@ let test_certificate () =
   check "policies are nonnegative"
     (Array.for_all (fun p -> p >= 0.0) solution.M.dropper
     && Array.for_all (fun p -> p >= 0.0) solution.M.checker);
-  (* The certified value must be bracketed by what each policy achieves
-     unilaterally, which is what makes it a certificate rather than a report. *)
   let lower =
     Array.fold_left min infinity
       (Array.init 60 (fun check ->
@@ -204,12 +181,6 @@ let test_certificate () =
   check "value is bracketed by both policies"
     (lower -. 1e-9 <= solution.M.value && solution.M.value <= upper +. 1e-9)
 
-(* Cross-implementation parity. These are complete-game Dropper-relative values
-   read from the Python authority's certified artifact (complete_full_v1, every
-   class certified to a 1e-6 saddle gap). The states are deep enough in the
-   endgame that the direct recursion closes quickly, and they are the check that
-   this project agrees with the peer solver rather than merely with itself -- in
-   particular that a live child's value is negated across the seat swap. *)
 let test_python_authority_parity () =
   let expect name state expected =
     check name (approx ~tolerance:1e-9 expected (E.value state))

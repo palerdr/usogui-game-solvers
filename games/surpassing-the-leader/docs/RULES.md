@@ -1,6 +1,6 @@
 # Frozen game rules
 
-`src/stl/game.py` owns the live STL referee and action legality. DTH and the
+`src/stl/game/__init__.py` owns the live STL referee and action legality. DTH and the
 leap solver implement these same physical rules. The documentary evidence is
 indexed in [game-sources/EVIDENCE.md](game-sources/EVIDENCE.md); the complete
 match ledger is [IN_DEPTH_SUMMARY.md](game-sources/IN_DEPTH_SUMMARY.md).
@@ -65,10 +65,15 @@ Normal half-rounds last 60 seconds. A half-round starting in the closed
 interval `[3540,3600]` spans the leap second and lasts 61 seconds.
 
 A survived injection adds its dose plus 120 seconds of procedure time.
-Between halves, add 60 seconds. At round end, advance to the next whole-minute
-boundary, treating clock 3600 as 8:59:60 and 3601 as 9:00:00. Thus an ordinary
-no-death round advances four minutes. The solver's `child_clock` and referee
-are checked against the same timing. [LEAP.md](LEAP.md) describes the derived
+The procedure time covers the injection, the wait, CPR and recovery.
+Between halves, add 60 seconds for settling, the injection procedure and the
+role swap. At round end, advance to the next whole-minute boundary, treating
+clock 3600 as 8:59:60 and 3601 as 9:00:00. Thus an ordinary no-death round
+advances four minutes, and a round with one 60-second death advances seven
+minutes. The snap matches the manga, where each round starts on an exact
+minute: R1 at 8:12, R2 at 8:19, R3 at 8:26 and R4 at 8:30. The manga states
+that one minute near death consumes five minutes of game time. The solver's
+`child_clock` and referee are checked against the same timing. [LEAP.md](LEAP.md) describes the derived
 route and exact post-leap DTH boundary.
 
 Hal's utility is +1 for a win and -1 for a loss; Baku's is its negative.

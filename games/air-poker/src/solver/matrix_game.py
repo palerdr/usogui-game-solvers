@@ -1,17 +1,12 @@
 """Exact small zero-sum matrix games by Shapley-Snow kernel enumeration.
 
-For a payoff matrix ``M`` (row player maximizes, at most 5 x 5) every matrix
-game has an optimal pair of strategies supported on a square submatrix ``S``
-with ``1' adj(S) 1 != 0`` (Shapley and Snow 1950):
-
-    v = det(S) / (1' adj(S) 1),  x_I = 1' adj(S) / (1' adj(S) 1),  y_J = adj(S) 1 / (1' adj(S) 1).
-
-The solver enumerates the at most 251 square submatrices, keeps the first pair
-that is nonnegative and optimal against every pure reply within a tolerance,
-and reports the values each strategy guarantees without the tolerance:
-``min_j (x' M)_j`` for the row player and ``max_i (M y)_i`` for the column
-player. Those two numbers bracket the game value, and their gap is the saddle
-gap the certificate reports.
+For a payoff matrix ``M`` (row player maximizes, at most 5 x 5), the solver
+tries the at most 251 square submatrices ``S`` of GOALS.md, keeps the first
+strategy pair that is nonnegative and optimal against every pure reply within
+a tolerance, and reports the values each strategy guarantees without the
+tolerance: ``min_j (x' M)_j`` for the row player and ``max_i (M y)_i`` for the
+column player. The two numbers bracket the game value, and their gap is the
+saddle gap the certificate reports.
 """
 
 from __future__ import annotations
@@ -68,7 +63,7 @@ def adjugate(s, k, out):
                     c += 1
                 r += 1
             sign = -1.0 if (i + j) % 2 else 1.0
-            out[j, i] = sign * determinant(minor, k - 1)  # transpose of the cofactor matrix
+            out[j, i] = sign * determinant(minor, k - 1)
     return determinant(s, k)
 
 

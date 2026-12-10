@@ -1,47 +1,30 @@
 """Count and unrank legal hands by a dynamic program over card values.
 
 ``L(D, n)`` is the set of five-card subsets of deck ``D`` whose Air Poker values
-sum to ``n``. Enumerating it costs at least its size; the solver's sampler must
-draw from it in microseconds. This module counts it and maps an integer in
-``[0, |L(D, n)|)`` to a distinct legal hand, so one bounded random integer is one
-exact uniform draw.
+sum to ``n``. ``count`` reads ``|L(D, n)|`` from the table ``C[v, k, s]`` of
+KERNEL.md, and ``unrank`` maps each integer in ``[0, |L(D, n)|)`` to a distinct
+legal hand, so one bounded random integer is one exact uniform draw. The
+functions are numba hot loops over plain integers and NumPy arrays.
 
-For value ``v = 1..13`` the deck holds ``a[v]`` cards. The table
-
-    C[v, k, s] = number of k-card subsets of the cards with value >= v whose sum is s
-    C[14, 0, 0] = 1
-
-obeys ``C[v, k, s] = sum_j binom(a[v], j) * C[v + 1, k - j, s - j * v]`` and gives
-``|L(D, n)| = C[1, 5, n]``. The table depends on the deck only, so one build
-serves both targets of a round. Unranking walks ``v = 1..13``, chooses the
-multiplicity ``j`` by cumulative counts, then the ``j`` suits by the
-combinatorial number system. Every legal mask has exactly one rank.
-
-The functions are numba hot loops that take and return plain integers and
-NumPy arrays, so the same code runs in the trajectory sampler's compiled loop.
-
-Usage:
-
-    uv run python -B -m src.kernel.dp            # throughput of build + unrank
+Usage: ``uv run python -B -m src.kernel.dp`` prints build and unrank throughput.
 """
 
 from __future__ import annotations
 
+import math
 import time
 
 import numpy as np
-from numba import get_num_threads, get_thread_id, njit, prange
+from numba import get_num_threads, get_thread_id, njit, prange, set_num_threads
+
+from src.engine import TEAM_0_METAL_CARDS, TEAM_1_METAL_CARDS
 
 VALUES = 13
 HAND = 5
 MAX_SUM = 64
 NUM_CARDS = 52
-# BINOM[a, j] = binom(a, j) for a = 0..4 cards of one value and j = 0..5 chosen.
-BINOM = np.array([[1, 0, 0, 0, 0, 0],
-                  [1, 1, 0, 0, 0, 0],
-                  [1, 2, 1, 0, 0, 0],
-                  [1, 3, 3, 1, 0, 0],
-                  [1, 4, 6, 4, 1, 0]], dtype=np.int64)
+SUITS = 4
+BINOM = np.array([[math.comb(a, j) for j in range(HAND + 1)] for a in range(SUITS + 1)], dtype=np.int64)
 
 
 @njit(cache=True)
@@ -177,14 +160,9 @@ def _bench(decks, targets, words, counts, tables):
 
 
 def main() -> None:
-    from numba import set_num_threads
-
-    from src.engine.game import TEAM_0_METAL_CARDS, TEAM_1_METAL_CARDS
-
     rng = np.random.default_rng(20261029)
     trials = 200_000
     targets = np.array(sorted(TEAM_0_METAL_CARDS + TEAM_1_METAL_CARDS), dtype=np.int64)
-    # Decks of 52 down to 12 cards, the range the five rounds pass through.
     sizes = rng.integers(12, 53, size=trials)
     decks = np.empty(trials, dtype=np.int64)
     for i in range(trials):
@@ -193,7 +171,8 @@ def main() -> None:
     words = rng.integers(0, 2**62, size=(trials, targets.size), dtype=np.int64)
     counts = np.empty((get_num_threads(), VALUES + 1), np.int64)
     tables = np.empty((get_num_threads(), VALUES + 2, HAND + 1, MAX_SUM + 1), np.int64)
-    _bench(decks[:16], targets, words[:16], counts, tables)  # compile
+    # constraint: numba compiles on the first call, so this warm-up keeps compile time out of the timing.
+    _bench(decks[:16], targets, words[:16], counts, tables)
     for threads in (1, get_num_threads()):
         set_num_threads(threads)
         start = time.perf_counter()
@@ -202,6 +181,3 @@ def main() -> None:
         print(f"{threads:>2} threads: {trials / seconds:12,.0f} tables/s, "
               f"{trials * targets.size / seconds:12,.0f} unranks/s, checksum {checksum}")
 
-
-if __name__ == "__main__":
-    main()

@@ -6,9 +6,8 @@ include(CTest)
 
 include(FetchContent)
 
-# This project uses C++20 language features but does not use C++ modules.
-# Avoid CMake's default module-dependency scan and the associated compiler
-# mapper flags in compile_commands.json.
+# constraint: CMake scans C++20 sources for modules by default and adds mapper flags to
+# compile_commands.json; this project has no modules.
 set(CMAKE_CXX_SCAN_FOR_MODULES 0)
 
 option(DTH_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
@@ -18,9 +17,6 @@ option(
     ON
 )
 
-# Numerical optimization is delegated to one pinned HiGHS release. Prefer an
-# exact, toolchain-compatible installation; otherwise FetchContent builds the
-# same release as part of this build.
 find_package(HIGHS 1.15.1 EXACT CONFIG QUIET)
 
 if(NOT TARGET highs::highs)
@@ -84,9 +80,6 @@ if(DTH_ENABLE_SANITIZERS AND CMAKE_CXX_COMPILER_ID MATCHES "AppleClang|Clang|GNU
     target_compile_options(dth_project_options INTERFACE -fsanitize=address,undefined)
     target_link_options(dth_project_options INTERFACE -fsanitize=address,undefined)
 endif()
-
-# Keep the solver in one library so the CLI and both independent gate
-# executables exercise the same implementation.
 
 find_package(Threads REQUIRED)
 
@@ -169,7 +162,6 @@ add_test(
     COMMAND dth-highs-backend-tests
 )
 
-# Bind resume and final artifacts to the implementation and toolchain.
 file(GLOB_RECURSE DTH_SOURCE_INPUTS CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/*.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/*.tpp")

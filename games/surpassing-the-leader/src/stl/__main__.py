@@ -14,8 +14,8 @@ from pathlib import Path
 
 def dth(output: Path | None) -> None:
     """Build the certified DTH table, check the six anchors, and write V.npy."""
-    from stl import dth_kernel  # load only the selected CLI runtime
-    from stl.dth import (  # load only the selected CLI runtime
+    from stl import dth_kernel  # constraint: numba imports slowly
+    from stl.dth import (  # constraint: scipy imports slowly
         DEFAULT_PATH,
         build_table,
         verify_anchors,
@@ -35,8 +35,8 @@ def dth(output: Path | None) -> None:
 
 def leap(dth_path: Path | None, output: Path | None) -> None:
     """Build the full certified leap sweep in an empty output directory."""
-    from stl.dth import DEFAULT_PATH  # load only the selected CLI runtime
-    from stl.leap import (  # load only the selected CLI runtime
+    from stl.dth import DEFAULT_PATH  # constraint: scipy imports slowly
+    from stl.leap import (  # constraint: numba and highspy import slowly
         DEFAULT_ARTIFACT,
         run_full,
     )
@@ -46,17 +46,15 @@ def leap(dth_path: Path | None, output: Path | None) -> None:
 
 def serve(hal: str, host: str, port: int, seed: int | None) -> None:
     """Serve the built browser client and play against Hal on this machine."""
-    import uvicorn  # load only the selected CLI runtime
+    import uvicorn  # constraint: uvicorn imports slowly
 
-    from stl.dth import DEFAULT_PATH, Table  # load only the selected CLI runtime
-    from stl.hal import make_hal  # load only the selected CLI runtime
-    from stl.server.app import (  # load only the selected CLI runtime
+    from stl.dth import DEFAULT_PATH, Table  # constraint: scipy imports slowly
+    from stl.hal import make_hal  # constraint: scipy imports slowly
+    from stl.server import (  # constraint: fastapi and scipy import slowly
+        PolicyDrivenAgent,
         SeriesConfig,
         SessionConfig,
         create_app,
-    )
-    from stl.server.session import (
-        PolicyDrivenAgent,  # load only the selected CLI runtime
     )
 
     if not DEFAULT_PATH.is_file():
@@ -77,17 +75,21 @@ def serve(hal: str, host: str, port: int, seed: int | None) -> None:
 
 def deploy(artifact: Path | None) -> None:
     """Build the Vercel bundle, add 3.13 bytecode, and ship a preview."""
-    from stl.dth import DEFAULT_PATH  # load only the selected CLI runtime
-    from stl.server import deploy as pipeline  # load only the selected CLI runtime
+    from stl.dth import DEFAULT_PATH  # constraint: scipy imports slowly
+    from stl.server import (  # constraint: fastapi and scipy import slowly
+        RUNTIME,
+        prepare,
+        ship,
+    )
 
-    if sys.version_info[:2] != pipeline.RUNTIME:
+    if sys.version_info[:2] != RUNTIME:
         message = (
             "deploy needs Python 3.13: uv run --isolated --python 3.13 "
             "python -m stl deploy"
         )
         raise SystemExit(message)
-    version = pipeline.prepare(artifact or DEFAULT_PATH)
-    url = pipeline.ship()
+    version = prepare(artifact or DEFAULT_PATH)
+    url = ship()
     print(f"Preview {url} serves version {version}.")
     print(
         "Run the preview smoke checks, then follow README.md's "

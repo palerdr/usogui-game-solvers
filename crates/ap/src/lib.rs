@@ -1,45 +1,13 @@
 //! Air Poker from Toshio Sako's *Usogui*, solved as a public-information robust game.
 //!
-//! # The game
-//!
-//! Two lower players (Team 0, Baku; Team 1, Lalo) each hold five metal cards with numbers:
-//! Baku `25 26 36 39 45`, Lalo `8 15 44 47 63`. Each of five rounds starts with an ante of
-//! 1 to 5 BIOS (air canisters that double as chips). Both players pick an unused metal card
-//! in secret, then reveal. Each player's upper ally then builds a five-card poker hand from one
-//! shared 52-card deck whose card values (ace 1 to king 13) sum to that number. The lower players
-//! do not see the hands. One betting street follows (check, call, fold, raise up to half the
-//! pot); at showdown the better poker hand wins the pot. If the two hands share an exact card
-//! (calamity), the loser also destroys BIOS equal to its contribution. Used cards leave the deck.
-//! After round 5 the player with more BIOS wins. [`engine`] holds the rules; [`cards`] holds
-//! the card arithmetic and the exact poker evaluator.
-//!
-//! # The public-state reformulation
-//!
-//! The upper players are fixed chance: each draws uniformly from the legal hands of the current
-//! deck. Once both numbers are revealed, the two lower players know the same things, so the game
-//! is a public-information stochastic game. Each round is a matrix game over the remaining number
-//! pairs (at most 5 x 5), a chance draw that the lower players see only as one of five result
-//! classes (Team 0 wins, wins with calamity, Team 1 wins, wins with calamity, no judgement), and
-//! a perfect-information betting street. A fold hides the class.
-//!
-//! # The kernel
-//!
-//! The hidden hands enter only through the result kernel: the probability of each class given
-//! the public prefix (numbers and classes so far) and the next number pair. Round 1 is exact by
-//! enumeration of every hand pair ([`exact`]). Later rounds are sampled ([`sampler`]): a dynamic
-//! program over card values counts and unranks legal hands ([`dp`]), a counter-based generator
-//! makes every trajectory reproducible, and [`table`] pools the counts by public prefix.
-//! [`confidence`] turns counts into time-uniform confidence boxes that hold under any adaptive
-//! allocation of samples.
-//!
-//! # The robust solve
-//!
-//! [`robust`] runs backward induction over public states. At every chance node nature picks a
-//! kernel inside the entry's box: against Team 0 for the lower bound and for Team 0 for the upper
-//! bound, so the true root value lies in the interval. Number choice is a matrix game solved
-//! exactly ([`matrix`]); betting is a max-min over a DAG per chip configuration ([`betting`]).
-//! [`selfplay`] plays the robust strategies through the engine, and [`allocate`] spends the next
-//! sampling budget where the equilibria go.
+//! The upper players are fixed chance, so once both numbers are revealed the two lower players
+//! share one public state. [`engine`] holds the rules and [`cards`] the card arithmetic and the
+//! exact poker evaluator. The result kernel is exact in round 1 ([`exact`]) and sampled later
+//! ([`sampler`], [`dp`], [`table`]), with time-uniform confidence boxes from [`confidence`].
+//! [`robust`] brackets the root value for Team 0 by backward induction with nature inside the
+//! boxes; [`matrix`] and [`betting`] solve the number choice and the betting street, [`selfplay`]
+//! plays the strategies through the engine, and [`allocate`] spends the next sampling budget.
+//! See `games/air-poker/docs/` for the rules, the public-state reformulation and the kernel.
 
 pub mod allocate;
 pub mod betting;

@@ -221,9 +221,8 @@ mod tests {
                 result.value
             );
         }
-        // Success payoffs that dip at action 13 and then stay flat, with f just below one.
-        let mut s = [0.311_271_128_357_446_86; A];
-        s[..14].copy_from_slice(&[
+        let mut dip_at_13_then_flat = [0.311_271_128_357_446_86; A];
+        dip_at_13_then_flat[..14].copy_from_slice(&[
             0.305_016_041_477_605_14,
             0.305_435_155_836_465_7,
             0.305_850_712_240_700_93,
@@ -239,7 +238,8 @@ mod tests {
             0.310_633_129_809_331_2,
             0.297_847_114_549_782_63,
         ]);
-        let result = certify(&s, 0.999_999_999_999_999_9, false).expect("a certificate");
+        let result =
+            certify(&dip_at_13_then_flat, 0.999_999_999_999_999_9, false).expect("a certificate");
         assert!(result.gap <= 1e-8 && (result.value - 0.311_271_128_333_051_04).abs() < 1e-9);
     }
 }

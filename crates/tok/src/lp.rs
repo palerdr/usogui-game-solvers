@@ -128,8 +128,8 @@ pub struct LpSolution {
 /// [`Error::Lp`] when `HiGHS` stops without an optimum.
 pub fn solve(form: &SequenceForm, solver: &str, time_limit: f64) -> Result<LpSolution, Error> {
     let ([n0, n1], [m0, m1]) = (form.count, form.flow_rows);
-    let last = form.offset[1].iter().copied().max().unwrap_or(n1); // P1 acts last
-    let mut keep: Vec<bool> = (0..n1).map(|j| j < last).collect();
+    let last_layer_start = form.offset[1].iter().copied().max().unwrap_or(n1);
+    let mut keep: Vec<bool> = (0..n1).map(|j| j < last_layer_start).collect();
     for &(_, j, _) in &form.payoff {
         keep[j] = true;
     }

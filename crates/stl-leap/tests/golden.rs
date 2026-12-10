@@ -161,7 +161,6 @@ fn fixture_covers_every_kind_under_the_production_options() {
     let golden = Golden::load();
     let meta = &golden.header["meta"];
     assert_eq!(meta["engine"], "stl_solver_rs");
-    // The build's residue options: crash starts and one kink attempt, which `Residue::Kink` is.
     assert_eq!(
         meta["production"],
         serde_json::json!({"crash": true, "kink_attempts": 1, "native": true})
@@ -215,7 +214,6 @@ fn packing_matches_golden() {
             for (s, f) in golden.stages() {
                 let (value, p, q) = packer.solve(&s, f, start).unwrap_or((f64::NAN, 0, 0));
                 let certified = value.is_finite();
-                // A window stage stores max(v60, f), the constant leap row's lift.
                 values.push(if certified && window {
                     value.max(f)
                 } else {

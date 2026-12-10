@@ -1,17 +1,5 @@
 # Copyright 2026 The STL authors
-"""Exact Hal, the Perfect Hal base model, translated Hal and its golden trace.
-
-The golden trace section at the end pins translated Hal's decisions.
-
-A scripted Baku plays 8 games of 50 half-rounds against
-TranslatedHal on the StageTable fake of tests/conftest.py. Three games hold a
-leap pair (turn 61), so the trace covers the DTH fallback and the sequence
-break. Hal's sample comes from a fixed golden-ratio sequence, so the trace uses
-no random generator. One run keeps one provider. The other run builds a fresh
-provider per game and restores the dumped opponent memory, as the hosted app
-does. Both runs must match hal_trace.json, which play() wrote at 938fb25.
-Rewrite that file only for an intended change to Hal's behavior.
-"""
+"""Exact Hal, the Perfect Hal base model, translated Hal and its golden trace."""
 
 from __future__ import annotations
 
@@ -40,17 +28,17 @@ from stl.hal import (
     TranslatedHalOpponentModel,
     project_to_dth_state,
 )
-from tests.conftest import (
-    StageTable as _StageTable,
-)
-from tests.conftest import (
+from stl.hal.tests.conftest import (
     make_decision as _decision,
 )
-from tests.conftest import (
+from stl.hal.tests.conftest import (
     make_forecast as _forecast,
 )
-from tests.conftest import (
+from stl.hal.tests.conftest import (
     make_reveal as _reveal,
+)
+from stl.tests.stage_table import (
+    StageTable as _StageTable,
 )
 
 
@@ -431,8 +419,6 @@ def test_leap_fallback_keeps_evidence_and_clears_sequence_references() -> None:
     assert p.opponent_model.total_observations == 2
 
 
-# The golden trace of translated Hal.
-
 TRACE = Path(__file__).with_name("hal_trace.json")
 GAMES, HALF_ROUNDS = 8, 50
 LEAP_GAMES = (2, 5, 7)
@@ -566,6 +552,16 @@ def dump(trace: dict) -> str:
     "checkpoint", [False, True], ids=["one-provider", "memory-per-game"]
 )
 def test_translated_hal_reproduces_the_golden_trace(checkpoint: bool) -> None:
+    """A scripted Baku plays 8 games of 50 half-rounds against TranslatedHal.
+
+    The games run on the StageTable fake. Three games hold a leap pair (turn 61),
+    so the trace covers the DTH fallback and the sequence break. Hal samples from
+    a fixed golden-ratio sequence, so the trace uses no random generator. The
+    one-provider run keeps one provider. The memory-per-game run builds a fresh
+    provider per game and restores the dumped opponent memory, as the hosted app
+    does. Both runs must match hal_trace.json, which play() wrote at 938fb25.
+    Rewrite that file only for an intended change to Hal's behavior.
+    """
     trace = play(checkpoint=checkpoint)
     golden = json.loads(TRACE.read_text())
     leaps = [row for row in trace["rows"] if row[4] == 61]

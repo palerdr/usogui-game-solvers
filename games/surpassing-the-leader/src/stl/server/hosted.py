@@ -1,20 +1,13 @@
 # Copyright 2026 The STL authors
 """The hosted game on Vercel: cookies, the Redis command log and the ledger.
 
-``create_production_app`` is the Vercel entry, and this is the only module
-that reads environment variables. Each player gets a secure cookie and one
-Redis record per game: the game's private seeds, the sequence its session
-starts at, and the commands accepted since. A worker replays those commands
-through the local app of ``stl.server.app`` and commits each mutation with a
-compare-and-set before it returns a reveal. Translated Hal's opponent evidence
-rides in the same record as a checkpoint taken at each game boundary.
-
-The game ledger is the permanent copy: one row per game in Supabase,
-rewritten after each resolved half-round, so a closed tab still leaves every
-move behind. Rows hold only what an outcome screen has already shown, plus the
-server's private seeds. The seeds never reach a browser; they let an offline
-job replay a game exactly. ``GET /api/leaderboard`` ranks each player's best
-win by the winner's seconds of life left.
+``create_production_app`` is the Vercel entry and the only reader of environment
+variables. Each player gets a secure cookie and one Redis record per game. A
+worker replays the record's commands through ``stl.server.app`` and commits each
+mutation with a compare-and-set before it returns a reveal. The Supabase ledger
+keeps one row per game, rewritten after each resolved half-round. A row holds
+only what an outcome screen has shown plus the private seeds, which never reach
+a browser and let an offline job replay the game.
 """
 
 from __future__ import annotations
@@ -28,7 +21,7 @@ import secrets
 import time
 from collections import OrderedDict
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, cast
+from typing import TYPE_CHECKING, NamedTuple, Protocol, cast
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -49,22 +42,18 @@ from stl.server.app import (
 )
 from stl.server.session import PolicyDrivenAgent
 
-# The deployment bundle imports this entry point by its generated module name.
 __all__ = ["create_production_app"]
 
 MAX_REQUEST_BYTES = 4096
 HTTP_OK = 200
 COOKIE = "stl_session"
 TTL_SECONDS = 7 * 24 * 60 * 60
-# The session cookie dies with each code version. The player cookie outlives
-# deployments, so a standing on the leaderboard follows the same browser.
 PLAYER_COOKIE = "stl_player"
 PLAYER_TTL_SECONDS = 365 * 24 * 60 * 60
 _TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
 _log = logging.getLogger(__name__)
-# Latency diagnosis: one id and one boot time per process.
-_INSTANCE = secrets.token_hex(4)
-_BOOTED = time.monotonic()
+_PROCESS_ID = secrets.token_hex(4)
+_PROCESS_BOOTED = time.monotonic()
 
 
 def _process_age() -> str:
@@ -80,13 +69,11 @@ def _process_age() -> str:
 
 
 _AGE_AT_IMPORT = _process_age()
-# "yes" when this module loaded from shipped bytecode and not from source.
-_BYTECODE = (
+_LOADED_FROM_BYTECODE = (
     "yes" if __spec__ and __spec__.cached and Path(__spec__.cached).exists() else "no"
 )
 _READ_PATHS = {"/api/rules", "/api/session", "/api/transcript"}
-# Games one process keeps between requests. The store stays the authority.
-HELD_GAMES = 256
+MAX_HELD_GAMES = 256
 _WRITE_PATHS = {
     "/api/session",
     "/api/session/begin",
@@ -94,6 +81,13 @@ _WRITE_PATHS = {
     "/api/session/ack",
     "/api/session/restart",
 }
+
+
+class HeldGame(NamedTuple):
+    stored: str
+    game: FastAPI
+    series_id: str
+    commands: list
 
 
 class SessionStore(Protocol):
@@ -155,18 +149,31 @@ def create_hosted_app(
     A record is one game: its seeds, the sequence its session starts at, and
     the commands accepted since. A restart and a next game each replace the
     record with a fresh one and an empty command list, so replay cost follows
-    the current game. An optional memory adapter checkpoints opponent evidence
-    at each game boundary. A new worker restores that evidence before replay.
-    The checkpoint and accepted commands share one compare-and-set record.
+    the current game. The fresh record gets new seeds, so a reload cannot
+    rehearse Hal's samples, and the next sequence number, so a request from
+    before the change stays stale. An optional memory adapter checkpoints
+    opponent evidence at each game boundary. A new worker restores that evidence
+    before replay. The checkpoint and accepted commands share one compare-and-set
+    record. A request that loses the compare-and-set reveals nothing, and the
+    ledger, which follows the committed record, gets no write from it.
 
     A process keeps the game it last served beside the stored text that game
     matches. A request whose stored text still matches plays on that game and
     skips the rebuild. A held game that another process has moved past plays
     the commands it lacks. A held game from another record is rebuilt, so a
-    process cannot answer from a stale game.
+    process cannot answer from a stale game. A request takes its held game out
+    of the table while it runs, so a concurrent request for the same player
+    rebuilds its own copy. A refused command leaves the game unheld.
+
+    The client's first reads run in parallel, so only ``GET /api/session`` mints
+    the session and player cookies. One page load therefore mints one player;
+    two tabs opened together can mint two, and the browser keeps the last. One
+    shared unplayed game answers a cookieless ``/api/rules`` read, because the
+    rules do not depend on the seed. The ledger row is rewritten after each
+    resolved half-round and again on the closing acknowledgement, in case the
+    last write failed. A restart closes the old series' open game.
     """
-    # key -> stored text, game, series, and the commands that game has played.
-    held_games: OrderedDict[str, tuple[str, FastAPI, str, list]] = OrderedDict()
+    held_games: OrderedDict[str, HeldGame] = OrderedDict()
     unplayed: list[FastAPI] = []
     app = FastAPI(
         title="Surpassing The Leader", docs_url=None, redoc_url=None, openapi_url=None
@@ -175,21 +182,19 @@ def create_hosted_app(
     served = 0
 
     @app.middleware("http")
-    async def diagnose(
+    async def add_latency_diagnosis(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        # Latency diagnosis: an answer names its process, that process's age
-        # and request count, the handler's time, and the held-game result.
         nonlocal served
         served += 1
         started = time.monotonic()
         response = await call_next(request)
         response.headers["x-stl-diagnosis"] = (
-            f"instance={_INSTANCE} up={started - _BOOTED:.1f} n={served} "
+            f"instance={_PROCESS_ID} up={started - _PROCESS_BOOTED:.1f} n={served} "
             f"ms={(time.monotonic() - started) * 1000:.0f} "
             f"held={getattr(request.state, 'held', '-')} "
             f"age={_process_age()} age_at_import={_AGE_AT_IMPORT} "
-            f"bytecode={_BYTECODE}"
+            f"bytecode={_LOADED_FROM_BYTECODE}"
         )
         return response
 
@@ -198,7 +203,6 @@ def create_hosted_app(
         return {"status": "ok", "policy": policy_label, "version": version}
 
     async def board(player_id: str | None) -> JSONResponse:
-        # An unknown player reads the same public standings with no row marked.
         try:
             payload = await cast("GameLedger", ledger).leaderboard(player_id or "")
             body = top_standings(payload).model_dump()
@@ -230,7 +234,7 @@ def create_hosted_app(
         try:
             name = PlayerNameRequest.model_validate_json(data).name
         except ValidationError as error:
-            # The player reads this line, so drop pydantic's "Value error, " label.
+            # constraint: pydantic prefixes a validator's message with "Value error, ".
             reason = error.errors()[0]["msg"].removeprefix("Value error, ")
             return JSONResponse(
                 {"detail": reason[:1].upper() + reason[1:] + "."}, status_code=422
@@ -256,7 +260,6 @@ def create_hosted_app(
                 status_code=429,
             )
         if posted != "ok":
-            # An answer this server does not know is no proof the name was set.
             return JSONResponse(
                 {"detail": "The leaderboard is unavailable."}, status_code=503
             )
@@ -317,8 +320,6 @@ def create_hosted_app(
                     "sequence_start": 0,
                     "events": [],
                 }
-                # The client's initial reads run in parallel. Only this route issues a
-                # cookie.
                 if route_path == "/api/session":
                     token = secrets.token_urlsafe(32)
                     key = "stl:v1:" + hashlib.sha256(token.encode()).hexdigest()
@@ -327,29 +328,23 @@ def create_hosted_app(
                         message = "session creation collision"
                         raise RuntimeError(message)
                     new_cookie = True
-            # The page makes one session read, so one load mints one player.
-            # Two tabs opened together can mint two; the browser keeps the last.
             if player_id is None and not mutation and route_path == "/api/session":
                 player_token = secrets.token_urlsafe(32)
             series_id = record["series_id"]
             history = None
-            # The held game leaves the table while this request uses it, so a
-            # concurrent request for the same player rebuilds its own copy.
             held = held_games.pop(key, None) if key else None
-            played = len(held[3]) if held else 0
-            if held is not None and held[0] == raw:
+            played = len(held.commands) if held else 0
+            if held is not None and held.stored == raw:
                 request.state.held = "hit"
-                inner, pending = held[1], []
+                inner, pending = held.game, []
             elif (
                 held is not None
-                and held[2] == series_id
-                and record["events"][:played] == held[3]
+                and held.series_id == series_id
+                and record["events"][:played] == held.commands
             ):
                 request.state.held = "behind"
-                inner, pending = held[1], record["events"][played:]
+                inner, pending = held.game, record["events"][played:]
             elif raw is None and route_path == "/api/rules":
-                # The client's warm-up read carries no cookie. The rules of an
-                # unplayed game are the same for every seed, so one game answers.
                 request.state.held = "rules"
                 if not unplayed:
                     unplayed.append(factory(0, 0, 0))
@@ -376,8 +371,6 @@ def create_hosted_app(
                     request.method, route_path, json=command if mutation else None
                 )
                 snapshot = response.json() if response.status_code == HTTP_OK else None
-                # A resolved half-round changes the ledger row. The closing
-                # acknowledgement repeats the last write in case it failed.
                 if (
                     ledger is not None
                     and player_id is not None
@@ -399,10 +392,6 @@ def create_hosted_app(
             )
             if restarted or next_game:
                 checkpoint = memory.dump(inner) if memory is not None else None
-                # The old record validated this request. Open the new game as
-                # its own record: new seeds, so a reload cannot rehearse Hal's
-                # samples, and the next sequence number, so a request from
-                # before the change stays stale.
                 record = {
                     "version": version,
                     "series_id": secrets.token_hex(16),
@@ -431,26 +420,21 @@ def create_hosted_app(
             if mutation and response.status_code == HTTP_OK:
                 updated = json.dumps(record, separators=(",", ":"))
                 if not await store.compare_set(cast("str", key), raw, updated):
-                    # The losing request must not reveal its speculative Hal action.
-                    # Its game played a move the store refused, so it is dropped.
                     return JSONResponse(
                         {"detail": "Stale sequence. Reload the current turn."},
                         status_code=409,
                         headers={"Cache-Control": "no-store"},
                     )
                 raw = updated
-            # A refused command leaves the game unheld; the next request rebuilds.
             if key and raw and (not mutation or response.status_code == HTTP_OK):
-                held_games[key] = (
+                held_games[key] = HeldGame(
                     raw,
                     inner,
                     record["series_id"],
                     list(record["events"]),
                 )
-                while len(held_games) > HELD_GAMES:
+                while len(held_games) > MAX_HELD_GAMES:
                     held_games.popitem(last=False)
-            # The ledger follows the committed record, so a losing request
-            # writes nothing. A restart closes the old series' open game.
             if ledger is not None and restarted:
                 await _ledger_write(
                     lambda: cast("GameLedger", ledger).abandon_series(series_id)
@@ -517,8 +501,6 @@ class RedisSessionStore:
         self._client: httpx.AsyncClient | None = None
 
     async def command(self, command: list) -> object:
-        # One client per worker keeps the TLS connection to the store open, so
-        # each command costs a round trip and not a fresh handshake.
         if self._client is None:
             self._client = httpx.AsyncClient(timeout=15)
         try:
@@ -528,8 +510,8 @@ class RedisSessionStore:
                 headers={"Authorization": f"Bearer {self.token}"},
             )
         except (httpx.TransportError, RuntimeError):
-            # A suspended worker can wake with a dead connection or a closed
-            # event loop; open a fresh client once and retry.
+            # constraint: a suspended Vercel worker can wake with a dead
+            # connection or a closed event loop.
             self._client = httpx.AsyncClient(timeout=15)
             response = await self._client.post(
                 self.url,
@@ -577,7 +559,10 @@ class GameLedger(Protocol):
         ``too_soon`` for a rename inside the hold period."""
         ...
 
-    async def leaderboard(self, player_id: str) -> dict[str, object]: ...
+    async def leaderboard(self, player_id: str) -> dict[str, object]:
+        """Return the public standings with ``player_id``'s row marked; an
+        unknown or empty id marks no row."""
+        ...
 
 
 class SupabaseLedger:
@@ -591,8 +576,6 @@ class SupabaseLedger:
         self._client: httpx.AsyncClient | None = None
 
     async def _rpc(self, function: str, arguments: dict[str, object]) -> object:
-        # One client per worker keeps the TLS connection open, as the session
-        # store does; a suspended worker gets one fresh client and one retry.
         if self._client is None:
             self._client = httpx.AsyncClient(timeout=5)
         endpoint = f"{self.url}/rest/v1/rpc/{function}"
@@ -602,6 +585,8 @@ class SupabaseLedger:
                 endpoint, json=arguments, headers=headers
             )
         except (httpx.TransportError, RuntimeError):
+            # constraint: a suspended Vercel worker can wake with a dead
+            # connection or a closed event loop.
             self._client = httpx.AsyncClient(timeout=5)
             response = await self._client.post(
                 endpoint, json=arguments, headers=headers
@@ -681,11 +666,11 @@ def game_row(
         "hal_ttd_seconds": hal["ttd_seconds"],
         "hal_deaths": hal["deaths"],
         "start_clock": game["start_clock"],
-        # The ledger keeps this column from the retired pure-DTH variant.
+        # constraint: the Supabase ledger schema keeps this retired pure-DTH column.
         "pure_dth": False,
         "hal_agent": transcript["hal_agent"],
         "code_version": version,
-        # The seeds are 128-bit; text keeps them exact in JSON and Postgres.
+        # constraint: JSON numbers and Postgres bigint cannot hold a 128-bit seed.
         "game_seed": str(game["seed"]),
         "policy_seed": str(policy_seed),
         "public_history": game["public_history"],
@@ -708,10 +693,11 @@ def create_production_app(artifact: Path, version: str) -> FastAPI:
     ``stl.server.deploy`` rechecks 1,200 classes of the table and assigns
     ``version`` before it writes the bundle. A cold start checks only the
     shape and the six anchors: rehashing 2.3 GB cost about ten seconds before
-    the first answer.
+    the first answer. Without both ledger settings the game records nothing and
+    serves no leaderboard; a bad ledger setting costs the leaderboard and never
+    the game.
     """
-    # httpx logs one INFO line for each call, the in-process game calls
-    # included. A move wrote up to forty lines to Vercel's log pipe.
+    # constraint: httpx logs one INFO line per call, in-process game calls included.
     logging.getLogger("httpx").setLevel(logging.WARNING)
     table = Table.open(artifact)
 
@@ -732,8 +718,6 @@ def create_production_app(artifact: Path, version: str) -> FastAPI:
     token = os.environ.get("KV_REST_API_TOKEN") or os.environ.get(
         "UPSTASH_REDIS_REST_TOKEN", ""
     )
-    # The ledger is optional: without its two settings the game plays as
-    # before, records nothing, and serves no leaderboard.
     ledger_url = os.environ.get("SUPABASE_URL", "")
     ledger_key = os.environ.get("SUPABASE_SECRET_KEY") or os.environ.get(
         "SUPABASE_SERVICE_ROLE_KEY", ""
@@ -743,7 +727,6 @@ def create_production_app(artifact: Path, version: str) -> FastAPI:
         try:
             ledger = SupabaseLedger(ledger_url, ledger_key)
         except ValueError:
-            # A bad ledger setting costs the leaderboard and never the game.
             logging.getLogger(__name__).exception("game ledger is misconfigured")
     return create_hosted_app(
         RedisSessionStore(url, token),

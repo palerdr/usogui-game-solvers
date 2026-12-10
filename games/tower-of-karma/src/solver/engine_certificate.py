@@ -4,11 +4,6 @@ Every transition comes from primitives.apply, every action set from
 legal_actions, and every payoff from terminal_returns. The opponent's behavior
 is read from a StrategyTable by information state. Nothing here reads the
 public-tree arrays, so the certificate is independent of the solver.
-
-Histories are grouped by public transcript. A group's value for the
-responding player is a vector over its own beads: the sum, over alive
-opponent hands, of opponent reach times payoff. The responder's information
-set is (own beads, transcript), so a max per bead count is a best response.
 Arithmetic is float64.
 """
 

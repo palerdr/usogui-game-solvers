@@ -28,8 +28,6 @@ from stl.server.deploy import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-# Modules the hosted function must never load: the numba kernels and the
-# training stack.
 FORBIDDEN_MODULES = (
     "numba",
     "llvmlite",
@@ -149,7 +147,9 @@ def test_the_production_entry_loads_no_numba_and_no_training_stack(
 def test_the_copy_holds_every_package_source_and_nothing_else(tmp_path: Path) -> None:
     copied = copy_sources(ROOT, tmp_path)
     expected = sorted(
-        path.relative_to(ROOT) for path in (ROOT / "src" / "stl").rglob("*.py")
+        path.relative_to(ROOT)
+        for path in (ROOT / "src" / "stl").rglob("*.py")
+        if "tests" not in path.relative_to(ROOT).parts
     )
     assert copied == expected
     assert (

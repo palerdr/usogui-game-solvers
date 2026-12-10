@@ -76,7 +76,8 @@ table, about 1 GB. No value table is stored.
 `docs/results/sensitivity-full.json` (60 random number sequences, 100,000
 trajectories each) and `sensitivity-round2.json` (all 400 round-1 x round-2
 number combinations, 50,000 each). The null column is the same statistic under
-independence with the same sample sizes.
+independence with the same sample sizes. Finite samples inflate TV, so the null
+column is the floor against which each measured value is read.
 
 | Round | Mean weighted TV | Null | Max over sequences |
 |---|---|---|---|
@@ -152,3 +153,42 @@ move to a GPU or a compiled kernel.
 4. Robust backward induction over public states.
 5. Certification: saddle gaps, best response, engine self-play.
 6. Report in the form of this file's headline.
+
+## Robust backward induction (step 4)
+
+`src/solver/robust.py` solves the public game backward. A public round-start
+state holds the round `r`, the number prefix `P` (the pairs played), the
+public class prefix `C` (a base-6 code with 5 for a hidden class) and the
+sealed BIOS `(s0, s1)` after the ante. The round-1 pair fixes the first
+bettor, and the first bettor alternates in later rounds.
+
+```text
+V_r(P, C, s0, s1) = matrix game over the remaining pairs (a, b) of W_r(P + (a, b), C, s0, s1)
+W_r(P', C, s0, s1) = t * N_value + (1 - t) * betting value, t = P(no judgement)
+```
+
+The betting value is the perfect-information value of the betting DAG. Its
+showdown terminals pay the expectation over the four win classes. Its fold
+terminals continue with the hidden class. Nature picks inside the confidence
+box of each kernel entry: adversarially for the lower bound and favorably for
+the upper bound. Nature picks independently at every chance node, which is
+rectangular uncertainty. The true kernel lies in every box, so the two bounds
+bracket the true value. Self-play recomputes the decisions below the kept
+rounds on demand: a round-4 subtree in under a second, a round-5 table in about
+a tenth of a second.
+
+`src/solver/matrix_game.py` solves each matrix stage exactly. Every matrix game
+has an optimal strategy pair supported on a square submatrix `S` with
+`1' adj(S) 1 != 0` (Shapley and Snow 1950):
+
+```text
+v = det(S) / (1' adj(S) 1),  x_I = 1' adj(S) / (1' adj(S) 1),  y_J = adj(S) 1 / (1' adj(S) 1)
+```
+
+`src/solver/betting.py` builds one betting DAG per reachable configuration.
+Once the round's ante and the sealed BIOS at round start are fixed, the
+engine's legal actions depend only on the betting state. Every action raises a
+contribution or turns on the check flag, so the order by total contribution and
+then by check flag is a topological order. After round 1 one side can hold at
+most `2 * (25 - 1) - 2 * 1 = 46` sealed BIOS, which gives 47 chip values per
+side.

@@ -21,27 +21,6 @@ type half_round_record = {
   survival_probability : float option;
 }
 
-(* AF: A value [g : t] represents a complete game state of Drop The
-   Handkerchief, namely the tuple (game_clock seconds since 8:00 AM, current
-   round_number, current_half indicating which player is dropper this half,
-   history of all resolved half-rounds in reverse chronological order, the
-   player chosen as first dropper at game creation, Baku's and Hal's per-player
-   state (cylinder, deaths, ttd, alive flag), winner and loser if the game is
-   decided, whether the game is over, a deterministic RNG state from which all
-   future survival rolls draw, the immutable Config.t supplying every tunable
-   parameter).
-
-   RI: - game_clock >= 0 and is monotonically non-decreasing as half-rounds
-   resolve. - round_number >= 1. - current_half is the half about to be played
-   (alternates First/Second per round; advancing past Second increments
-   round_number and resets to First). - history.length equals the number of
-   half-rounds already resolved; the head is the most recent record. -
-   first_dropper is fixed at game creation and never mutated. - For each
-   player_state ps in {baku_state, hal_state}: 0 <= ps.cylinder_seconds <=
-   config.cylinder.max (overflow at max triggers a death sequence that resets it
-   to 0). - game_over <=> (winner <> None && loser <> None). - winner = Some p
-   iff loser = Some (the other player). - If a player_state has status = Dead
-   (permanent), then game_over = true and that player is the loser. *)
 type t = {
   config : Config.t;
   game_clock : int;
@@ -57,7 +36,6 @@ type t = {
   rng : Random.State.t;
 }
 
-(* public access functions *)
 let config (game : t) : Config.t = game.config
 let game_clock (game : t) : int = game.game_clock
 let round_num (game : t) : int = game.round_number
@@ -67,8 +45,6 @@ let winner (game : t) : Domain.player option = game.winner
 let loser (game : t) : Domain.player option = game.loser
 let game_over (game : t) : bool = game.game_over
 
-(* small note we are using convention first dropper (default Hal) is always the
-   first *)
 let get_player_state (game : t) (player_id : Domain.player) :
     Player.player_state =
   match player_id with
@@ -81,7 +57,6 @@ let get_safe_checks (game : t) (p : Domain.player) : int =
     Player.safe_checks_remaining game.config game.baku_state
   else raise (Failure "Invalid player id")
 
-(* clock accessors using game as arg *)
 let format_game_clock (game : t) : string =
   Clock.format_wall_time (Clock.to_wall_time (config game) (game_clock game))
 
@@ -114,7 +89,6 @@ let is_leap_second_turn (game : t) : bool =
 let advance_clock (game : t) (time_forward : int) : t =
   { game with game_clock = Clock.advance game.game_clock time_forward }
 
-(* default version of a game *)
 let create ?(config : Config.t = Config.default ()) ?(seed : int = 42)
     ?(first_dropper : Domain.player = Domain.Hal) () : t =
   {
@@ -132,7 +106,6 @@ let create ?(config : Config.t = Config.default ()) ?(seed : int = 42)
     rng = Random.State.make [| seed |];
   }
 
-(* Helper functions for resolution/play *)
 let get_roles_for_half (game : t) : Player.player_state * Player.player_state =
   let half : Domain.half_index = game.current_half in
   match half with
@@ -233,7 +206,6 @@ let construct_HRR (game : t) (dropper : Domain.player) (checker : Domain.player)
     survival_probability;
   }
 
-(* half round play logic *)
 let resolve_half_round (game : t) (drop_time : int) (check_time : int)
     (survived_outcome : bool option) : t * half_round_record =
   if game.game_over then raise (Failure "Game is already over")

@@ -38,7 +38,7 @@ def best_response_value(tree: GameTree, player: Player, opponent: Behavior) -> F
     reach = [Fraction(0)] * n
     reach[tree.root_id] = Fraction(1)
     depth = [0] * n
-    for node_id, node in enumerate(tree.nodes):  # preorder: parents precede children
+    for node_id, node in enumerate(tree.nodes):
         if node.actor is None:
             continue
         probs = None if node.actor == player else opponent[node.information_set]

@@ -3,12 +3,11 @@
 //! A trajectory plays the five rounds of one number sequence from the full deck. Each round
 //! builds the deck's [`HandTable`], draws each hand by one bounded random integer and an
 //! unrank, classifies the pair as the engine does and removes the union. The class of round `r`
-//! lands in the row of its revealed prefix (the classes of the earlier rounds as a base-5 code),
-//! so one trajectory samples every prefix on its path at its chance reach.
-//!
-//! The stream of trajectory `i` of batch `b` under `seed` starts at `mix64` of `(seed, b, i)`
-//! and steps by the splitmix64 increment, so every batch is reproducible and the counts are
-//! identical to the Python reference for the same seed, batch and size.
+//! lands in the row of its revealed prefix (earlier classes as a base-5 code), so one trajectory
+//! samples every prefix on its path at its chance reach. Trajectory `i` of batch `b` under `seed`
+//! starts its stream at `mix64` of `(seed, b, i)` and steps by the splitmix64 increment, so every
+//! batch is reproducible and its counts equal the Python reference's for the same seed, batch
+//! and size.
 
 use rayon::prelude::*;
 
@@ -108,15 +107,13 @@ pub fn sample_sequence(
     batch: u64,
     n: u64,
 ) -> (Vec<Counts>, u64) {
-    // Blocks of trajectories run in parallel; a short sequence is one block, so many short
-    // sequences can run side by side without splitting overhead.
-    const BLOCK: u64 = 4096;
+    const TRAJECTORIES_PER_TASK: u64 = 4096;
     let empty = || (vec![[0; 6]; ROWS], 0);
-    (0..n.div_ceil(BLOCK))
+    (0..n.div_ceil(TRAJECTORIES_PER_TASK))
         .into_par_iter()
         .map(|block| {
             let (mut counts, mut errors) = empty();
-            for i in block * BLOCK..n.min((block + 1) * BLOCK) {
+            for i in block * TRAJECTORIES_PER_TASK..n.min((block + 1) * TRAJECTORIES_PER_TASK) {
                 let mut state = stream(seed, batch, i);
                 let (mut deck, mut prefix) = (FULL_DECK, 0);
                 for (r, &pair) in targets.iter().enumerate() {

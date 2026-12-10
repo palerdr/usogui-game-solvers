@@ -4,19 +4,6 @@ import Formal.Toeplitz.Basic
 /-!
 # The public leap window (STL, rung L2)
 
-In STL's leap window only Baku, as Dropper, may drop at second 61. The Checker
-stays capped at 60, so the drop at 61 always defeats the check. The window
-stage is the square `60 × 60` DTH stage plus one row of 60 copies of the
-failure payoff `f` (`stage_matrix` in `src/stl/solver/leap_oracle.py`). This
-file proves:
-
-* a drop at 61 fails against every legal check (`leap_drop_fails`);
-* the window value is `max (value M) f` (`value_window`), with the row-mix
-  formula, optimal strategies, and window certificates;
-* the DTH window stage has value `max(v60, F)` (`value_windowStage`);
-* the enclosure lift through `max (·) f` and the error of the stored value
-  `max v_sq f` (`stored_error`, `stored_midpoint_error`, `two_stored_diff`).
-
 The row player (the Dropper) maximizes `p ⬝ᵥ (M *ᵥ q)`. Rows and columns are
 indexed from `0`, so row `60` of `window M f` is action `61`.
 -/

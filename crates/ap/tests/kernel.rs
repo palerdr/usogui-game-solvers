@@ -419,7 +419,6 @@ fn gate_5_sampled_rounds_replay_through_the_engine_to_the_same_class_and_deck() 
         seen.insert(class);
     }
     assert_eq!(seen, REACHABLE.into_iter().collect());
-    // One impossible target always loses; two give no judgement with the deck unchanged.
     let clubs = 0x1FFF;
     for i in 0..20 {
         let (class, next, _) = play_round(clubs, (63, 15), &mut stream(3, 0, i));
@@ -517,7 +516,6 @@ fn the_exact_counter_agrees_with_the_engines_chance_enumeration() {
 
 #[test]
 fn distinct_metal_cards_never_tie() {
-    // Equal strength needs an equal rank multiset, hence an equal sum.
     let strengths: Vec<HashSet<u32>> = canonical_targets()
         .iter()
         .map(|&t| {
@@ -536,9 +534,9 @@ fn distinct_metal_cards_never_tie() {
 
 #[test]
 fn intervals_equal_the_python_reference() {
-    // The reference calls Apple's libm lgamma through numba; libm's fdlibm lgamma differs by up
-    // to 3 ulp of lgamma(n + 1), which moves an end by up to 2e-13 at n = 1e6, 2.3e-12 at
-    // n = 1e8 and 4.8e-12 at n = 3e8 (measured); 59% of the rows are bitwise equal.
+    // constraint: the reference calls Apple's libm lgamma through numba, and the libm crate's
+    // fdlibm lgamma differs by up to 3 ulp of lgamma(n + 1). That moves an end by up to 2e-13 at
+    // n = 1e6, 2.3e-12 at n = 1e8 and 4.8e-12 at n = 3e8 (measured); 59% of rows are bitwise equal.
     let data = fixture("confidence.json");
     for row in data["intervals"].as_array().expect("rows") {
         let (k, n, alpha) = (int(&row[0]), int(&row[1]), row[2].as_f64().expect("alpha"));

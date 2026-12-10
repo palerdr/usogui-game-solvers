@@ -36,7 +36,7 @@
 #include <unistd.h>
 #endif
 
-// Inclusive lag is not part of the public Section 2 interface yet.
+// shortcut: dth.hpp does not declare lag, move the declaration there when lag goes public.
 int lag(int drop, int check);
 
 namespace {
@@ -1317,7 +1317,6 @@ void test_policy_certification_gate()
         return total;
     };
 
-    // A uniform positive policy normalizes to 1/60 per action.
     {
         Policy raw{};
         raw.mass.fill(2.0);
@@ -1335,7 +1334,6 @@ void test_policy_certification_gate()
             "normalized policy mass does not sum to one");
     }
 
-    // Negative rounding noise inside the limit is clipped, not rejected.
     {
         Policy raw{};
         raw.mass[0] = 1.0;
@@ -1353,7 +1351,6 @@ void test_policy_certification_gate()
             "clipping disturbed the surviving mass ratio");
     }
 
-    // Materially negative, non-finite, and zero-total policies are rejected.
     {
         Policy materially_negative{};
         materially_negative.mass[0] = 1.0;
@@ -1381,7 +1378,6 @@ void test_policy_certification_gate()
             "a zero-total policy was accepted");
     }
 
-    // A constant matrix has that constant as its value under any policy pair.
     {
         TransitionValues constant{};
         constant.success.fill(0.25);
@@ -1412,10 +1408,6 @@ void test_policy_certification_gate()
             "certify did not return normalized policies");
     }
 
-    // Asymmetric matrix whose saddle sits at unequal row and column indices.
-    // Transposing the two security computations moves the upper bound to 0.5
-    // and the gap to 0.75, and negating the payoffs moves the midpoint to
-    // +0.25, so this single case pins both orientation and sign.
     {
         TransitionValues offset_saddle{};
         offset_saddle.success.fill(-0.25);
@@ -1438,8 +1430,6 @@ void test_policy_certification_gate()
             "the offset saddle produced a nonzero gap");
     }
 
-    // Asymmetric matrix with a strictly increasing success row. Any shift in
-    // the Toeplitz lag index changes the certified value.
     {
         TransitionValues rising_saddle{};
         for (std::size_t action = 0; action < kActions; ++action) {
@@ -1462,8 +1452,6 @@ void test_policy_certification_gate()
             "the rising saddle value is not the first success entry");
     }
 
-    // Matching pennies embedded in the first two actions. Actions 2..59 are
-    // dominated for both players, so the value is 0 at the half-half mixture.
     {
         TransitionValues pennies{};
         pennies.success.fill(1.0);
@@ -1489,7 +1477,6 @@ void test_policy_certification_gate()
                 && std::abs(certified->drop.mass[1] - 0.5) <= tolerance,
             "certify did not normalize the unscaled matching pennies mixture");
 
-        // A pure pair against the same matrix is exploitable on both sides.
         Policy pure{};
         pure.mass[0] = 1.0;
         const auto exploitable = certify(pennies, pure, pure, 0.0);
@@ -1498,7 +1485,6 @@ void test_policy_certification_gate()
             "an exploitable pure pair on matching pennies was certified");
     }
 
-    // A rejected normalization propagates as a rejected certificate.
     {
         TransitionValues constant{};
         constant.success.fill(0.0);
@@ -1570,9 +1556,8 @@ void test_pure_saddle_reduction_gate()
             == std::bit_cast<std::uint64_t>(right);
     };
 
-    // The fixed LCG and integer grid make this corpus deterministic across
-    // standard-library implementations while still covering the full payoff
-    // interval, duplicates, and exact zero.
+    // constraint: std:: random distributions differ across standard libraries, so the corpus
+    // draws from a fixed LCG on an integer grid.
     std::uint64_t random_state = 0x8e9d'5aaa'27c1'4f3bULL;
     const auto next_random_value = [&random_state] {
         random_state = random_state * 6'364'136'223'846'793'005ULL
@@ -1609,8 +1594,6 @@ void test_pure_saddle_reduction_gate()
             "O(60) scan chose the wrong lowest-index minimizing column");
     }
 
-    // A strict asymmetric pure saddle is accepted with the expected one-hot
-    // actions and value.
     {
         TransitionValues pure{};
         pure.success.fill(-0.25);
@@ -1632,8 +1615,6 @@ void test_pure_saddle_reduction_gate()
             "pure saddle certificate has the wrong value");
     }
 
-    // Matching pennies in the first two actions has a strict pure-saddle gap
-    // and must advance to a mixed-strategy route.
     {
         TransitionValues mixed{};
         mixed.success.fill(1.0);
@@ -1649,7 +1630,6 @@ void test_pure_saddle_reduction_gate()
             "a genuinely mixed game was accepted as a pure saddle");
     }
 
-    // Exact ties must retain the lowest row and column indices.
     {
         TransitionValues tied{};
         tied.success.fill(0.125);
@@ -1671,8 +1651,6 @@ void test_pure_saddle_reduction_gate()
             "exact tied saddle did not use the lowest-index actions");
     }
 
-    // Row zero contains only successes. A low failure value must not leak into
-    // that row's minimum.
     {
         TransitionValues all_success_row{};
         all_success_row.success.fill(0.5);
@@ -1690,8 +1668,6 @@ void test_pure_saddle_reduction_gate()
             "all-success boundary layout was rejected");
     }
 
-    // Column 59 contains only successes. A high failure value must affect every
-    // earlier column but not the final column.
     {
         TransitionValues failure_heavy_columns{};
         failure_heavy_columns.success.fill(-0.5);
@@ -1710,7 +1686,7 @@ void test_pure_saddle_reduction_gate()
     }
 }
 
-dth::TransitionValues frozen_real_transition_values()
+dth::TransitionValues frozen_root_transition_values()
 {
     dth::TransitionValues real{};
     real.success = {
@@ -1792,7 +1768,6 @@ void test_square_support_equalizer_gate()
         full_support[action] = action;
     }
 
-    // Empty candidate supports do not submit an invalid zero-dimensional model.
     {
         TransitionValues constant{};
         constant.success.fill(0.0);
@@ -1808,9 +1783,6 @@ void test_square_support_equalizer_gate()
             "an empty candidate support produced a solution");
     }
 
-    // Matching pennies occupies the first two actions. The longer Dropper
-    // guess proves that try_support trims both candidates to the same k and
-    // embeds the two returned masses at the selected literal actions.
     {
         TransitionValues pennies{};
         pennies.success.fill(1.0);
@@ -1844,8 +1816,6 @@ void test_square_support_equalizer_gate()
             "the matching-pennies masses were embedded at the wrong actions");
     }
 
-    // A genuinely asymmetric all-action game has geometric, oppositely
-    // skewed policies. This pins the transpose/orientation of both systems.
     {
         TransitionValues asymmetric{};
         asymmetric.success.fill(0.0);
@@ -1882,8 +1852,6 @@ void test_square_support_equalizer_gate()
             "the asymmetric policies have the wrong orientation");
     }
 
-    // The selected matrix is [[0,0],[1,1]]. Its equalizer system is singular
-    // and inconsistent with total probability one.
     {
         TransitionValues singular_infeasible{};
         singular_infeasible.success.fill(0.0);
@@ -1901,8 +1869,8 @@ void test_square_support_equalizer_gate()
             "a singular infeasible support produced a solution");
     }
 
-    // HiGHS may choose any point from a singular feasible equalizer. A
-    // constant full matrix makes every such normalized point certifiable.
+    // constraint: HiGHS may return any point of a singular feasible equalizer, so this case
+    // uses a constant matrix that certifies every point.
     {
         TransitionValues singular_feasible{};
         singular_feasible.success.fill(0.125);
@@ -1925,8 +1893,6 @@ void test_square_support_equalizer_gate()
             "the singular feasible candidate was not fully certified");
     }
 
-    // A locally feasible singular support is still rejected when an action
-    // outside that support exploits it in the complete 60-action matrix.
     {
         TransitionValues locally_feasible{};
         locally_feasible.success.fill(-1.0);
@@ -1944,9 +1910,6 @@ void test_square_support_equalizer_gate()
             "a locally equalized but globally exploitable support was accepted");
     }
 
-    // Without nonnegative bounds this support's unique equalizer masses would
-    // be (-1,2) and (2,-1). HiGHS must therefore report no feasible candidate.
-    // Pin the exact normalization boundary independently as well.
     {
         TransitionValues negative_equalizer{};
         negative_equalizer.success.fill(0.0);
@@ -1970,8 +1933,6 @@ void test_square_support_equalizer_gate()
             "a mass below the Section 12 negative limit was accepted");
     }
 
-    // A valid 1x1 equalizer is not enough: this deliberately wrong support is
-    // exploitable elsewhere and must fail the independent full certificate.
     {
         TransitionValues matching{};
         matching.success.fill(-1.0);
@@ -1988,10 +1949,8 @@ void test_square_support_equalizer_gate()
             "an uncertified wrong support was accepted");
     }
 
-    // Frozen canonical class 0 from complete_full_v1. The reference artifact
-    // accepted its nonsingular all-60 equalizer with every mass positive.
     {
-        const TransitionValues real = frozen_real_transition_values();
+        const TransitionValues real = frozen_root_transition_values();
 
         const auto certified = try_support(
             real,
@@ -2052,8 +2011,6 @@ void test_linear_program_gate()
         return *certified;
     };
 
-    // A constant game is the 60-action analogue of a 1x1 LP. Every policy is
-    // optimal, so this also exercises a maximally degenerate model.
     {
         TransitionValues constant{};
         constant.success.fill(0.25);
@@ -2061,8 +2018,6 @@ void test_linear_program_gate()
         solve_and_check(constant, 0.25);
     }
 
-    // Equal actions pay +1 and unequal actions pay -1. The unique equilibrium
-    // is uniform on all 60 actions, with value 2/60-1.
     {
         TransitionValues matching{};
         matching.success.fill(-1.0);
@@ -2083,8 +2038,6 @@ void test_linear_program_gate()
         }
     }
 
-    // This all-action game has geometric policies in opposite directions.
-    // It pins the packing orientation independently of the symmetric case.
     {
         TransitionValues asymmetric{};
         asymmetric.success.fill(0.0);
@@ -2107,8 +2060,6 @@ void test_linear_program_gate()
             "the asymmetric LP policies have the wrong orientation");
     }
 
-    // Repeated lower triangles create many optimal Dropper mixtures. The LP
-    // still has to return one point that certifies against the complete game.
     {
         TransitionValues repeated_lower{};
         repeated_lower.success.fill(-0.25);
@@ -2116,16 +2067,11 @@ void test_linear_program_gate()
         solve_and_check(repeated_lower, -0.25);
     }
 
-    // Frozen canonical class 0 from complete_full_v1 supplies an external
-    // oracle value for a nontrivial real transition tuple.
     {
-        const TransitionValues real = frozen_real_transition_values();
+        const TransitionValues real = frozen_root_transition_values();
         solve_and_check(real, 0.08985007280951046);
     }
 
-    // Bad game coefficients fail before a model is submitted. An invalid
-    // direct backend call pins the non-optimal status and last_error channel,
-    // after which a valid rung solve proves that no stale state survives.
     {
         TransitionValues nonfinite{};
         nonfinite.success.fill(0.0);
@@ -2165,11 +2111,9 @@ void test_linear_program_gate()
         solve_and_check(valid_after_failure, -0.125);
     }
 
-    // Each outer worker owns its own backend and scratch. Identical inputs
-    // must stay identical at serial, two-worker, and production-width runs.
     {
         constexpr std::array<std::size_t, 3> worker_counts{1, 2, 12};
-        const TransitionValues real = frozen_real_transition_values();
+        const TransitionValues real = frozen_root_transition_values();
         constexpr double expected_value = 0.08985007280951046;
 
         for (const std::size_t worker_count : worker_counts) {

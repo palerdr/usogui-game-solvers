@@ -111,17 +111,16 @@ impl BettingDag {
             actions.push(list);
             node += 1;
         }
-        // Contributions only grow and a check only sets the flag, so this order is topological.
-        let mut rank: Vec<usize> = (0..order.len()).collect();
-        rank.sort_by_key(|&n| (order[n].0 + order[n].1, order[n].3));
+        let mut topological: Vec<usize> = (0..order.len()).collect();
+        topological.sort_by_key(|&n| (order[n].0 + order[n].1, order[n].3));
         let mut position = vec![0; order.len()];
-        for (new, &old) in rank.iter().enumerate() {
+        for (new, &old) in topological.iter().enumerate() {
             position[old] = new as u32;
         }
         let (n, s) = (order.len() as u32, showdowns.len() as u32);
         let mut starts = vec![0];
         let mut targets = Vec::new();
-        for &old in &rank {
+        for &old in &topological {
             targets.extend(actions[old].iter().map(|&t| match t {
                 Target::Node(k) => position[k as usize],
                 Target::Showdown(k) => n + k,
@@ -130,7 +129,7 @@ impl BettingDag {
             starts.push(targets.len());
         }
         Self {
-            nodes: rank.iter().map(|&n| order[n]).collect(),
+            nodes: topological.iter().map(|&n| order[n]).collect(),
             starts,
             targets,
             showdowns: by_id(showdowns),

@@ -55,7 +55,7 @@ double bend_dth_failed_payoff(double x, double p) {
 BendStage bend_dth_stage(const double success[60], double failed) {
   Env e = { CORPUS, dth_alloc };
   Term out[5];
-  // An Array<F64> with 64 entries stores two U32 words per entry.
+  // constraint: Bend stores an Array<F64> of 64 entries as two U32 words per entry.
   u64 loc = heap_alloc(e, 6);
   for (u32 i = 0; i < 60; i++) {
     blk_write(e.mem, false, loc, i * 2, dth_f64_lo(success[i]));
@@ -73,8 +73,8 @@ BendStage bend_dth_stage(const double success[60], double failed) {
   };
 }
 
-// Imported so the compiler retains the checked Bend entry points. The C
-// sweep owns main and calls the native entry points above.
+// constraint: Bend retains the checked entry points only because link.bend imports this
+// file. sweep.c owns main, so the imported effect does nothing.
 static Term dth_link_exports(Env e, Term *args, IoWork *w) {
   return term_pak(CID(Unit), 0);
 }

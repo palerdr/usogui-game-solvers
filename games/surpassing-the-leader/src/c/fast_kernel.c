@@ -11,7 +11,7 @@
 #define L 16
 #define GAP 1e-6
 
-/* Return unresolved count, or -1 on invalid children/environment. */
+/** Return unresolved count, or -1 on invalid children/environment. */
 int64_t solve_chunk(int64_t n, const int32_t *pcs, const int32_t *pds,
                    double *V, uint8_t *kind, int64_t size,
                    const int32_t *succ, const int32_t *fail, const double *rev)
@@ -66,8 +66,6 @@ int64_t solve_chunk(int64_t n, const int32_t *pcs, const int32_t *pds,
         for (int l = 0; l < L; ++l) { lower[l] = INFINITY; upper[l] = -INFINITY; CUM[l] = 0.0; }
         for (int k = 0; k < N; ++k)
             for (int l = 0; l < L; ++l) Q[k][l] /= SUM[l];
-        /* For p = reverse(q), (p^T M)[j] = (M q)[59-j]. We evaluate all
-           60 pure deviations on both sides through this identity. */
         for (int k = 0; k < N; ++k) {
             double x[L] = {0};
             for (int j = 0; j < N-k; ++j)

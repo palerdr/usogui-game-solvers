@@ -1,16 +1,11 @@
 //! Count and unrank the legal hands of a deck by a dynamic program over card values.
 //!
-//! `L(D, n)` is the set of five-card subsets of deck `D` whose values sum to `n`. For value
-//! `v = 1..=13` the deck holds `a[v]` cards, and
-//!
-//! ```text
-//! C[v][k][s] = sum over j of binom(a[v], j) * C[v + 1][k - j][s - j * v],   C[14][0][0] = 1
-//! ```
-//!
-//! counts the `k`-card subsets of the cards with value at least `v` that sum to `s`, so
-//! `|L(D, n)| = C[1][5][n]`. Unranking walks the values, picks each multiplicity by cumulative
-//! counts and the suits by the combinatorial number system, so every legal hand has exactly one
-//! rank and one bounded random integer is one exact uniform draw.
+//! For value `v = 1..=13` the deck holds `a[v]` cards, and with `C[14][0][0] = 1` the table
+//! `C[v][k][s] = sum over j of binom(a[v], j) * C[v + 1][k - j][s - j * v]` counts the `k`-card
+//! subsets of the cards with value at least `v` that sum to `s`, so target `n` has `C[1][5][n]`
+//! legal hands. Unranking walks the values, picks each multiplicity by cumulative counts and the
+//! suits by the combinatorial number system, so every legal hand has exactly one rank and one
+//! bounded random integer is one exact uniform draw.
 
 use crate::cards::{FULL_DECK, cards, value};
 
@@ -42,11 +37,11 @@ impl HandTable {
         let mut c = [[[0; 65]; 6]; 15];
         c[14][0][0] = 1;
         for v in (1..=13).rev() {
-            // Add binom(a[v], j) times C[v + 1] shifted by j cards and j * v in the sum.
-            let (lower, upper) = c.split_at_mut(v + 1);
+            let (head, tail) = c.split_at_mut(v + 1);
+            let (c_v, c_next) = (&mut head[v], &tail[0]);
             for j in 0..=a[v] {
                 for k in j..=5 {
-                    let rows = lower[v][k][j * v..].iter_mut().zip(&upper[0][k - j]);
+                    let rows = c_v[k][j * v..].iter_mut().zip(&c_next[k - j]);
                     rows.for_each(|(x, &y)| *x += BINOM[a[v]][j] * y);
                 }
             }

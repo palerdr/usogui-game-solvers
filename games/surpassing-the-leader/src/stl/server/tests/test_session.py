@@ -23,8 +23,8 @@ from stl.server.session import (
     decision_from_game,
     normalize_legal_policy,
 )
-from tests.conftest import RecordingHal as _RecordingHal
-from tests.conftest import make_session as _session
+from stl.server.tests.conftest import RecordingHal as _RecordingHal
+from stl.server.tests.conftest import make_session as _session
 
 if TYPE_CHECKING:
     from stl.hal import CanonicalDecision, PublicGameOutcome
@@ -68,14 +68,13 @@ def test_hal_is_not_consulted_until_the_human_has_committed() -> None:
     """The structural basis of the hidden-information guarantee.
 
     While the session waits for the human, Hal's action does not exist, so no
-    snapshot taken in that phase can leak it.
+    snapshot taken in that phase can leak it. None of the reads a client may make
+    during AWAITING_ACTION consults Hal.
     """
 
     hal_agent = _RecordingHal()
     session = _session(hal_agent=hal_agent)
     session.begin()
-
-    # Everything a client may read during AWAITING_ACTION.
     session.roles()
     session.legal_actions()
     session.pre_decision_state()

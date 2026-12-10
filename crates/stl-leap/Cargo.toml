@@ -16,7 +16,8 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
-# Parse the reference report's decimals exactly, so its floats compare bit for bit.
+# constraint: serde_json parses decimals exactly only with `float_roundtrip`, and the tests
+# compare the reference report's floats bit for bit.
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 
 [lints]

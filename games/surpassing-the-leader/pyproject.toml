@@ -30,14 +30,14 @@ dev = [
 
 
 [tool.ruff]
-extend-exclude = ["src/stl/leap_kernel.py"]
+extend-exclude = ["src/stl/leap_kernel/__init__.py"]
 force-exclude = true
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
 [tool.pytest]
-testpaths = ["tests"]
+testpaths = ["src/stl", "tests"]
 markers = ["slow: a full-domain leap check against the real tables"]
 [tool.pyright]
 include = ["src/stl", "tests"]
 typeCheckingMode = "standard"
-ignore = ["src/stl/leap_kernel.py"]
+ignore = ["src/stl/leap_kernel/__init__.py"]

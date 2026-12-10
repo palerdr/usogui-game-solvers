@@ -2,14 +2,11 @@
     manga transcript.
 
     The action table assumes Hal is the game's [first_dropper] (canonical
-    rock-paper-scissors outcome from Round 1). Under that assumption:
-    - On [First] halves Hal is the dropper and the returned value is a
-      [drop_time].
-    - On [Second] halves Hal is the checker and the returned value is a
-      [check_time].
+    rock-paper-scissors outcome from Round 1). On [First] halves Hal drops and
+    the returned value is a [drop_time]; on [Second] halves Hal checks and the
+    returned value is a [check_time].
 
-    For rounds beyond the canon (>9), a simple fallback policy applies: drop
-    instantly when Hal is dropper, safe-strategy otherwise. *)
+    Past round 9, Hal drops instantly as dropper and plays safe as checker. *)
 
 (** [lookup game] is [Some action] when [(round_num game, current_half game)] is
     in the canonical action table, and [None] otherwise (i.e. rounds > 9). *)

@@ -31,8 +31,7 @@ pub fn kernel_counts(deck: u64, targets: (u8, u8)) -> Counts {
         (0, n) => counts[W1] = n as u64,
         (n, 0) => counts[W0] = n as u64,
         _ => {
-            // [wins, wins with overlap, ties, ties with overlap, overlaps]
-            let tally = m0
+            let [wins, wins_overlapping, ties, ties_overlapping, overlapping] = m0
                 .par_iter()
                 .zip(&r0)
                 .map(|(&h0, &s0)| {
@@ -53,11 +52,11 @@ pub fn kernel_counts(deck: u64, targets: (u8, u8)) -> Counts {
                 })
                 .reduce(|| [0; 5], |a, b| std::array::from_fn(|i| a[i] + b[i]));
             let total = (m0.len() * m1.len()) as u64;
-            counts[W0C] = tally[1];
-            counts[W0] = tally[0] - tally[1];
-            counts[TIE] = tally[2];
-            counts[W1C] = tally[4] - tally[1] - tally[3];
-            counts[W1] = total - tally[0] - tally[2] - counts[W1C];
+            counts[W0C] = wins_overlapping;
+            counts[W0] = wins - wins_overlapping;
+            counts[TIE] = ties;
+            counts[W1C] = overlapping - wins_overlapping - ties_overlapping;
+            counts[W1] = total - wins - ties - counts[W1C];
         }
     }
     counts

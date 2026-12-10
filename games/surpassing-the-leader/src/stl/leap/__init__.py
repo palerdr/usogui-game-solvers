@@ -4,13 +4,9 @@
 The paper ``stl.tex`` reports this table. ``run_full`` sweeps every reachable
 state back to the clock-720 opening and audits the result; ``open_leap`` is the
 one read path into a completed artifact. The numba sweep lives in
-``leap_kernel.py``. The LP code here certifies single stages. The independent scalar
-oracle in tests/conftest.py checks the kernel. ``docs/LEAP.md``
-holds the certificate equations.
-
-Run ``python -m stl leap [--dth artifacts/dth/V.npy] [--output artifacts/leap]``
-to build the table in an empty output directory. The completed report records
-coverage and numerical audit results.
+``stl.leap_kernel``. The LP code here certifies single stages. The independent
+scalar oracle in ``stl.tests.leap_reference`` checks the kernel.
+``docs/LEAP.md`` holds the certificate equations and the build command.
 """
 
 from __future__ import annotations
@@ -49,13 +45,7 @@ __all__ = ["LeapTable", "open_leap", "profile_index"]
 type Key = tuple[str, int]
 type PathLike = str | os.PathLike[str]
 
-# The completed leap artifact (82 GB, gitignored).
-DEFAULT_ARTIFACT = Path(__file__).resolve().parents[2] / "artifacts" / "leap"
-
-
-# ────────────────────────────────────────────────────────────
-# Quotient profiles and clocks
-# ────────────────────────────────────────────────────────────
+DEFAULT_ARTIFACT = Path(__file__).resolve().parents[3] / "artifacts" / "leap"
 
 
 def is_leap_window(clock: float) -> bool:
@@ -167,11 +157,8 @@ def profiles() -> Profiles:
     )
 
 
-# ────────────────────────────────────────────────────────────
-# Scalar stage oracle
-# ────────────────────────────────────────────────────────────
-
 GAP = 1e-6
+ACCUMULATED_PREFIX_ERROR = 1.3e-5
 
 
 @dataclass(frozen=True)
@@ -216,8 +203,6 @@ def solve_lp(
     matrix = stage_matrix(s, f, window)
     rows = len(matrix)
     failure = "HiGHS failed the 1e-6 saddle gate"
-    # We retain the successful path of each prior retry. A common offset
-    # changes the LP coordinates; we certify against the original matrix.
     attempts = [
         ("highs", None),
         ("highs-ipm", None),
@@ -261,18 +246,12 @@ def solve_lp(
     raise RuntimeError(failure)
 
 
-# ────────────────────────────────────────────────────────────
-# Reachability, value storage and the full sweep
-# ────────────────────────────────────────────────────────────
-
 POP = np.array([i.bit_count() for i in range(256)], np.uint8)
 
 
 TOTALS = {"H1": 4180634990, "H2": 4188677815, "REV": 1084020312}
 
 
-# The full sweep's residue path. Each option keeps the 1e-6 full-matrix gate.
-# benchmark_leap_replay selected one kink attempt; more attempts ran slower.
 RESIDUE = {"crash": True, "kernel_native": True, "kink_attempts": 1}
 
 
@@ -396,21 +375,18 @@ def forward_reachability(
         success = child_key(key)
         if success is not None and key_clock(success) <= limit:
             target(success)[rows] |= _transpose(_success_bits(bits), ncols)
-        # We group by the destination clock before merging revival paths.
-        groups = {}
+        failed_checkers_by_dest = {}
         for pc in np.flatnonzero(np.any(bits[:N_ALIVE], axis=1)):
             dest = child_key(key, int(p.st[pc]) + 60)
             if dest is not None and key_clock(dest) <= limit:
-                groups.setdefault(dest, []).append(int(pc))
-        for dest, pcs in groups.items():
+                failed_checkers_by_dest.setdefault(dest, []).append(int(pc))
+        for dest, pcs in failed_checkers_by_dest.items():
             merged = np.zeros((183, bits.shape[1]), np.uint8)
             np.bitwise_or.at(merged, p.idx0[p.fail[pcs]], bits[pcs])
             transposed = _transpose(merged, ncols)
             if dest[0] == "REV":
                 target(dest)[rows] |= transposed
             else:
-                # We place the 183 reset-profile columns in their full profile
-                # positions.
                 dense = np.unpackbits(transposed, axis=1, count=183, bitorder="little")
                 dest_bits = target(dest)
                 for j, col in enumerate(p.s0):
@@ -546,9 +522,6 @@ def sweep_key(
     states = failures = lp_solves = cached_failures = 0
     kernel_seconds = lp_seconds = 0.0
     kernel_native = support_solves = 0
-    # The kernel solves H1 and H2 residue itself when the fallback asks for it.
-    # Its LP time then counts in kernel_seconds, so compare residue paths on
-    # sweep time; native_solves and native_seconds cover the Python path only.
     options = (
         cast("NativeFallback", fallback).kernel_options(key)
         if hasattr(fallback, "kernel_options")
@@ -557,13 +530,11 @@ def sweep_key(
     native_before = getattr(fallback, "native_solves", 0)
     native_time_before = getattr(fallback, "native_seconds", 0.0)
     highs_before = getattr(fallback, "highs_seconds", None)
-    groups = {}
+    checkers_by_fail_table = {}
     for checker in np.flatnonzero(np.any(bitmap, axis=1)):
         dest = None if not p.rev[checker] else child_key(key, int(p.st[checker]) + 60)
-        groups.setdefault(dest, []).append(int(checker))
-    # We group by child table before batching to avoid repeated map validation
-    # for small fragments of the same revival group. We retain Dropper row order.
-    for dest, checker_group in groups.items():
+        checkers_by_fail_table.setdefault(dest, []).append(int(checker))
+    for dest, checker_group in checkers_by_fail_table.items():
         checkers = np.array(checker_group, np.int32)
         reached = np.unpackbits(
             bitmap[checkers], axis=1, count=cols, bitorder="little"
@@ -597,7 +568,6 @@ def sweep_key(
             )
             kernel_seconds += time.perf_counter() - tick
             if options:
-                # Kinds 3, 4, and 5 are residue that the kernel certified itself.
                 solved = int(np.count_nonzero(kind == 3))
                 guessed = int(np.count_nonzero((kind == 4) | (kind == 5)))
                 kernel_native += solved
@@ -766,11 +736,6 @@ def run_full(dth_path: PathLike, directory: PathLike) -> dict:
     return report
 
 
-# ────────────────────────────────────────────────────────────
-# HiGHS fallback for kernel residue
-# ────────────────────────────────────────────────────────────
-
-
 class WarmLP:
     """We solve each explicit matrix with HiGHS, then check both saddle bounds."""
 
@@ -838,7 +803,6 @@ class WarmLP:
         lower = float(np.min(p @ matrix))
         upper = float(np.max(matrix @ q))
         if not np.isfinite(upper - lower) or upper - lower > 1e-8:
-            # We discard an inaccurate warm basis and use the scalar LP authority.
             self.basis = None
             return solve_lp(s, f, self.window, support=support)
         self.basis = self.highs.getBasis()
@@ -1131,11 +1095,6 @@ class NativeFallback(Fallback):
         return output, len(residual), cached
 
 
-# ────────────────────────────────────────────────────────────
-# Packed-value audit
-# ────────────────────────────────────────────────────────────
-
-
 class PackedReader:
     """We gather values by bitmap rank without restoring dense tables."""
 
@@ -1283,8 +1242,7 @@ def audit_packed_key(
     if offset != expected:
         message = f"packed reachability count mismatch: {key}"
         raise ValueError(message)
-    # We allow the accumulated prefix error here; each stage still uses 1e-6.
-    if dth is not None and min_gain < -1.3e-5:
+    if dth is not None and min_gain < -ACCUMULATED_PREFIX_ERROR:
         message = f"Baku action-set monotonicity failed: {key}: {min_gain}"
         raise ValueError(message)
     return {
@@ -1349,7 +1307,6 @@ def certify_matrix(matrix: np.ndarray | list) -> dict:
 
 
 def explicit_matrix(s: np.ndarray | list[float], f: float, window: bool) -> np.ndarray:
-    # We assemble cells from the action comparison for an independent LP audit.
     drop, check = np.indices((60 + int(window), 60))
     matrix = np.full(drop.shape, f, dtype=np.float64)
     success = check >= drop
@@ -1454,14 +1411,6 @@ def audit_full(
     }
 
 
-# ────────────────────────────────────────────────────────────
-# Verified read path
-# ────────────────────────────────────────────────────────────
-
-# A completed report records full coverage and a successful Bellman audit.
-# A key names a table as ("H1", minute), ("H2", minute) or ("REV", clock).
-# checker and dropper are profile indices that profile_index returns.
-
 TOLERANCE = 1e-6
 
 
@@ -1477,7 +1426,11 @@ def profile_index(st: int, ttd: int) -> int:
 
 
 class LeapTable:
-    """Stored values and stage certificates of one verified leap artifact."""
+    """Stored values and stage certificates of one verified leap artifact.
+
+    A key names a table as ("H1", minute), ("H2", minute) or ("REV", clock).
+    ``checker`` and ``dropper`` are profile indices that ``profile_index`` returns.
+    """
 
     def __init__(self, artifact: Path, dth: np.ndarray) -> None:
         self._reader = PackedReader(artifact / "tables")
@@ -1514,8 +1467,6 @@ class LeapTable:
         stored = self.value(key, checker, dropper)
         success, failure = stage_inputs(self._reader, key, checker, dropper, self._dth)
         where = f"{key_name(key)} checker {checker} dropper {dropper}"
-        # certify_matrix raises RuntimeError when no LP attempt passes its 1e-6 gap
-        # gate.
         try:
             certificate = certify_matrix(
                 explicit_matrix(success, failure, is_window(key))
@@ -1540,7 +1491,10 @@ def open_leap(
     *,
     dth: str | os.PathLike[str] = DEFAULT_PATH,
 ) -> LeapTable:
-    """Open a completed leap artifact and validate its DTH tail."""
+    """Open a completed leap artifact and validate its DTH tail.
+
+    A completed report records full coverage and a successful Bellman audit.
+    """
     root = Path(artifact).resolve()
     report_path = root / "report.json"
     report = json.loads(report_path.read_text(encoding="utf-8"))

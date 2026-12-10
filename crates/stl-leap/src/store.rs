@@ -368,7 +368,6 @@ mod tests {
         let mut table = store.create(key).expect("a dense table");
         let mut reach = Bits::new(RESETS);
         let mut expected = vec![];
-        // About 17% of the states, spread over many 4096-byte blocks.
         let mut state = 384_u64;
         for row in 0..N {
             for col in 0..RESETS {
@@ -392,7 +391,6 @@ mod tests {
             assert_eq!(packed.select(rank), (row, col));
         }
         assert!(packed.get(N, 0).is_err() && packed.get(0, RESETS + 1).is_err());
-        // One more reachable state than the packed table holds breaks the membership check.
         let (row, col) = (0..RESETS)
             .map(|col| (0, col))
             .find(|&(r, c)| !reach.get(r, c))

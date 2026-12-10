@@ -73,7 +73,7 @@ cargo test --workspace
 cargo test --workspace --release -- --ignored
 (cd games/surpassing-the-leader && uv run pytest -n 8)
 (cd games/tower-of-karma && uv run pytest)
-(cd games/air-poker && uv run python -B -m unittest discover -s src/test)
+(cd games/air-poker && uv run python -B -m unittest discover -s src -t .)
 (cd games/hand-chopper && uv run pytest)
 ```
 

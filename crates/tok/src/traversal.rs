@@ -19,10 +19,10 @@ pub struct Profile {
     pub choose: [Vec<f64>; 2],
 }
 
-// CFR+ meets exact ties (an action whose regret is zero in exact arithmetic), and rounding
-// decides whether such a regret stays at +1 ulp or clips to zero, which flips the next strategy.
-// `dot` and `sum` therefore round as the Python reference does on this machine: numpy's einsum
-// with two fused multiply-add lanes, and numpy's pairwise sum.
+// constraint: `dot` and `sum` round as the Python reference does on aarch64: numpy's einsum
+// with two fused multiply-add lanes, and numpy's pairwise sum. CFR+ meets exact ties (an action
+// whose regret is zero in exact arithmetic), where rounding decides whether the regret stays at
+// +1 ulp or clips to zero, which flips the next strategy.
 
 /// The dot product of two 10-action rows, in numpy's einsum order on aarch64.
 pub(crate) fn dot(x: &[f64], y: &[f64]) -> f64 {

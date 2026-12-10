@@ -135,9 +135,8 @@ fn highs_stage(rev: f64) -> ([f64; A], f64) {
     };
     loop {
         let s: [f64; A] = std::array::from_fn(|_| uniform());
-        // The child value that the table stores, and the failure payoff it gives back.
         let child = (1.0 - rev - uniform()) / rev;
-        let f = rev * -child + (1.0 - rev);
+        let failure_payoff = rev * -child + (1.0 - rev);
         let (success, failure) = (s.map(|x| -x), [-child]);
         let columns = [std::array::from_fn(|k| k as u32)];
         let children = Children {
@@ -154,7 +153,7 @@ fn highs_stage(rev: f64) -> ([f64; A], f64) {
             revival: &[rev],
         };
         let deferred = sweep(&[(0, 0)], &children, true, Residue::Packing).expect("a valid stage");
-        if child.abs() <= 1.0 && f < s[0] && deferred[0].kind == kind::UNSOLVED {
+        if child.abs() <= 1.0 && failure_payoff < s[0] && deferred[0].kind == kind::UNSOLVED {
             return (s, child);
         }
     }
@@ -164,7 +163,6 @@ fn highs_stage(rev: f64) -> ([f64; A], f64) {
 fn sweep_stores_kernel_and_highs_values() {
     let dir = scratch("sweep");
     let p = profiles();
-    // REV_3600 reads only DTH. Checker 0 meets droppers resets[0] and resets[1].
     let (easy, hard) = (p.resets[0] as usize, p.resets[1] as usize);
     let (s, child) = highs_stage(p.rev[0]);
     let mut cells = vec![];

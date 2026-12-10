@@ -37,6 +37,8 @@ class TreeNode:
 
 @dataclass(frozen=True, slots=True)
 class GameTree:
+    """The full game tree. `nodes` is in preorder, so each parent precedes its children."""
+
     root_id: int
     nodes: tuple[TreeNode, ...]
     information_sets: dict[InformationState, tuple[int, ...]]

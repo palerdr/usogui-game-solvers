@@ -2,14 +2,11 @@
 
 Each iteration solves the robust game on the current kernel boxes, estimates
 the reach of every number sequence by self-play under both robust equilibria,
-allocates the next sampling budget with a uniform floor plus a share
-proportional to reach, samples, and records the root interval. The confidence
-sequences stay valid under this allocation, so the interval of every iteration
-is a certificate on its own.
+samples the next budget by a uniform floor plus a share proportional to reach,
+and records the root interval. The confidence sequences stay valid under this
+allocation, so the interval of every iteration is a certificate on its own.
 
-Usage:
-
-    uv run python -B -m src.solver.allocate --iterations 3 --budget 1e8 --games 2000
+Usage: ``uv run python -B -m src.solver.allocate --iterations 3 --budget 1e8 --games 2000``
 """
 
 from __future__ import annotations
@@ -21,8 +18,7 @@ import time
 
 import numpy as np
 
-from src.kernel.sampler import sample_sequence
-from src.kernel.table import KernelCounts, Sequences
+from src.kernel import KernelCounts, Sequences, sample_sequence
 from src.solver.robust import Arena, RobustSolver
 from src.solver.selfplay import sequence_reach
 
@@ -92,6 +88,3 @@ def main() -> None:
     args = parser.parse_args()
     run(args.iterations, int(args.budget), args.floor, args.games, args.seed, args.delta, args.out)
 
-
-if __name__ == "__main__":
-    main()

@@ -5,12 +5,10 @@ import unittest
 import numpy as np
 from scipy.optimize import linprog
 
-from src.engine.game import ANTES
-from src.kernel.sampler import DIGIT
-from src.kernel.table import HIDDEN, KernelCounts, Sequences
-from src.sensitivity.sampler import NOJ, W0, W0C, W1, W1C
-from src.solver.betting import CHIPS, BettingDag, evaluate, settle
-from src.solver.robust import Arena, RobustSolver, w_table
+from src.engine import ANTES
+from src.kernel import DIGIT, HIDDEN, KernelCounts, Sequences
+from src.sensitivity import NOJ, W0, W0C, W1, W1C
+from src.solver import CHIPS, Arena, BettingDag, RobustSolver, evaluate, settle, w_table
 
 WIN = (W0, W0C, W1, W1C)
 SEQUENCES = Sequences()
@@ -61,7 +59,8 @@ def random_box(rng, point: bool = False) -> tuple[np.ndarray, np.ndarray]:
     if rng.random() < 0.5:
         k[NOJ] = 0.0
         k /= k.sum()
-    width = rng.uniform(0, 0.3) * (0.0 if point else 1.0)  # same stream either way
+    drawn_width = rng.uniform(0, 0.3)
+    width = drawn_width * (0.0 if point else 1.0)
     lo = np.clip(k - width * rng.random(6), 0, 1)
     hi = np.clip(k + width * rng.random(6), 0, 1)
     lo[4] = hi[4] = 0.0
@@ -104,7 +103,7 @@ class SubtreeTest(unittest.TestCase):
         solver = RobustSolver(SEQUENCES, ARENA)
         solver.set_boxes(KernelCounts(SEQUENCES), 1e-3)
         prefix = tuple((int(a), int(b)) for a, b in SEQUENCES.targets[7][:3])
-        for r in (3, 4):  # boxes of the number prefixes under ``prefix`` only
+        for r in (3, 4):
             lo, hi = solver.box_lo[r], solver.box_hi[r]
             for key, index in SEQUENCES.prefix_index[r].items():
                 if key[:3] == prefix:

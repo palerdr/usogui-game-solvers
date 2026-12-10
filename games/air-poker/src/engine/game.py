@@ -13,7 +13,7 @@ try:
         Card, CardMask, FULL_DECK_MASK, evaluate_mask, generate_legal_hands,
         mask_popcount, rank_sum, remove_cards,
     )
-except ImportError:  # Allow direct execution from src/engine.
+except ImportError:  # constraint: Python allows relative imports only inside a package.
     from poker_math import (
         Card, CardMask, FULL_DECK_MASK, evaluate_mask, generate_legal_hands,
         mask_popcount, rank_sum, remove_cards,
@@ -25,7 +25,6 @@ ANTES = (1, 2, 3, 4, 5)
 TEAM_0_METAL_CARDS = (25, 26, 36, 39, 45)
 TEAM_1_METAL_CARDS = (8, 15, 44, 47, 63)
 
-# These aliases preserve the physical game vocabulary without wrapping integers.
 MetalCard = int
 Hand = CardMask | None
 HandPair = tuple[Hand, Hand]
@@ -111,7 +110,6 @@ class InformationState:
     betting: BettingState | None
     history: tuple[RoundRecord, ...]
 
-# A fixed upper policy maps its permitted observation to hand probabilities.
 UpperPolicy = Callable[[CardMask, MetalCard, MetalCard | None], Iterable[tuple[Hand, float]]]
 
 __all__ = (
@@ -214,8 +212,6 @@ def iter_chance_outcomes(
                    * sum(p for hand, p in outcomes_1 if hand is None))
     resolving = 1.0 - double_none if state.round.retry else 1.0
     if resolving <= 1e-12:
-        # No resolving mass: the retry can only repeat double no-rank, and the
-        # round settles with no judgement (MODEL.md M10, EVIDENCE.md G08).
         yield (None, None), 1.0
         return
     for hand_0, probability_0 in outcomes_0:
@@ -360,8 +356,6 @@ def _apply_upper_hands(state: GameState, action: object) -> GameState:
     if hands == (None, None):
         if not state.round.retry:
             return replace(state, round=replace(state.round, retry=True))
-        # A double no-rank on retry is yielded only when no resolving mass
-        # exists; the round ends with no judgement and both antes return.
         successor = replace(state, round=replace(state.round, hands=hands, betting=betting))
         return _settle_round(successor, None, False)
     consumed = (hands[0] or 0) | (hands[1] or 0)
@@ -402,8 +396,6 @@ def _apply_betting_action(state: GameState, action: BettingAction) -> GameState:
 def _poker_winner(hands: HandPair | None) -> Team | None:
     if hands is None or hands == (None, None):
         raise ValueError("judgement requires a resolved upper hand pair")
-    # Equal scores need equal rank multisets and therefore equal metal cards,
-    # which initial_state forbids; a None winner in a record means no judgement.
     hand_0, hand_1 = hands
     if hand_0 is None:
         return Team.ONE

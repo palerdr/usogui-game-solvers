@@ -204,7 +204,8 @@ pub enum Key {
     H1(u32),
     /// The second half of the round that starts at this minute; Baku drops.
     H2(u32),
-    /// The half that resumes at this clock after a revival.
+    /// The half that resumes at this clock after Baku revives from a failed check in `H1`; Baku
+    /// drops.
     Rev(u32),
 }
 
@@ -307,7 +308,6 @@ mod tests {
 
     #[test]
     fn clocks_match_the_referee() {
-        // (first half, clock, dose, child clock) from stl.game.Game.resolve_half_round at 55e342e.
         let cases = [
             (true, 720, 0, 840),
             (false, 840, 0, 960),
@@ -322,11 +322,11 @@ mod tests {
             (true, 3479, 299, 4018),
             (false, 3480, 100, 3781),
         ];
-        for (first, clock, dose, expected) in cases {
+        for (first_half, clock, dose, expected_child_clock) in cases {
             assert_eq!(
-                child_clock(first, clock, dose),
-                expected,
-                "{first} {clock} {dose}"
+                child_clock(first_half, clock, dose),
+                expected_child_clock,
+                "{first_half} {clock} {dose}"
             );
         }
         assert_eq!(
@@ -356,7 +356,6 @@ mod tests {
         let index = profile_index(60, 120).expect("an eligible profile");
         assert_eq!((p.st[index], p.ttd[index]), (60, 120));
         assert!(profile_index(299, 0).is_err());
-        // The opening Checker grows to 1..=60 seconds or revives into REV_1020 at reset column 1.
         assert_eq!(p.succ[0].to_vec(), (1..=60).collect::<Vec<u32>>());
         assert_eq!(Key::H1(12).child(0), Some(Key::H2(12)));
         assert_eq!(Key::H1(12).child(60), Some(Key::Rev(1020)));

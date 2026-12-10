@@ -7,9 +7,7 @@
 #include <ranges>
 #include <stdexcept>
 
-// helpers and whatnot
 namespace {
-// private validation functions for st,ttd
 void validate_st(int st) {
     if (st < 0 || st >= 300) {
         throw std::out_of_range("st must be between 0 and 299");
@@ -41,7 +39,6 @@ std::size_t index_success_child(std::size_t id, int lag) {
 
 } // namespace
 
-// SECTION 2
 bool dth::survives_injection(int st, int ttd) {
     validate_st(st);
     validate_ttd(ttd);
@@ -70,7 +67,6 @@ int lag(int drop, int check) {
     return check - drop + 1;
 }
 
-// SECTION 3
 dth::ProfileTable dth::begin_canonical_profile_table() {
     dth::ProfileTable table{};
     table.profile_count = dth::kCanonicalProfiles;
@@ -109,7 +105,6 @@ dth::ProfileTable dth::begin_canonical_profile_table() {
     if (next != dth::kAliveProfiles) {
         throw std::logic_error("canonical alive profile count mismatch");
     }
-    // now add the dead profiles
     for (int st : std::views::iota(0, capacity)) {
         std::size_t id = dth::kDeadProfileBase + static_cast<std::size_t>(st);
         table.st[id] = static_cast<std::int16_t>(st);
@@ -137,7 +132,6 @@ dth::ProfileId dth::quotient_profile_id(const ProfileTable& table, int st, int t
     return static_cast<dth::ProfileId>(id);
 }
 
-// SECTION 4
 void dth::finish_profile_table(ProfileTable& table) {
     for (std::size_t id : std::views::iota(std::size_t{0}, table.profile_count)) {
         int st = table.st[id];
@@ -151,41 +145,30 @@ void dth::finish_profile_table(ProfileTable& table) {
             table.potential[id] = static_cast<dth::Potential>(st + 301);
             table.revival[id] = 0.0;
         }
-        // 60 successful check profiles
         for (int lag : std::views::iota(1, 61)) {
             int new_st = st + lag;
             if (new_st >= 300) {
-                // SUCCESS CASE 1: absolute death child
                 table.success_child[index_success_child(id, lag)] = ChildId{-1};
             } else if (!failure_fatal) {
-                // SUCCESS CASE 2: still able to tank a failure
                 const ProfileId profile = quotient_profile_id(table, new_st, ttd);
                 const ChildId child = static_cast<ChildId>(profile);
                 table.success_child[index_success_child(id, lag)] = child;
             } else {
-                // SUCCESS CASE 3: already failure_fatal so -1 -> -1; (new_st, -1) profile
-                // represented as 16,711 + new_st
                 const ChildId child =
                     static_cast<ChildId>(dth::kDeadProfileBase + static_cast<std::size_t>(new_st));
                 table.success_child[index_success_child(id, lag)] = child;
             }
         }
-        // 1 failed check profile
         if (!failure_fatal) {
-            // REVIVAL CASE 1: if a failure isn't fatal and I survived the injection, then new child
-            // profile is (0, new_ttd)
             int new_ttd = ttd + st + static_cast<int>(dth::kPenalty);
             table.failure_child[id] = static_cast<ChildId>(quotient_profile_id(table, 0, new_ttd));
         } else {
-            // REVIVAL CASE 2: if a failure is fatal then the child id is just sentinel
             table.failure_child[id] = ChildId{-1};
         }
     }
 }
 
-// SECTION 5
 dth::ClassId dth::encode_class(const ProfileTable& table, ProfileId checker, ProfileId dropper) {
-    // 17,011 x 17,011 matrix of profile indexed by classId
     if (checker >= table.profile_count) {
         throw std::out_of_range("checker ID must be within profile range");
     }
@@ -207,7 +190,6 @@ std::pair<dth::ProfileId, dth::ProfileId> dth::decode_class(const dth::ProfileTa
 
 dth::ClassId dth::swapped_child_class(const ProfileTable& table, ProfileId dropper,
                                       ProfileId child_profile) {
-    // current checker moves -> child_profile post half round, must swap roles for bellman recursion
     return encode_class(table, dropper, child_profile);
 }
 
@@ -217,7 +199,6 @@ dth::Potential dth::class_potential(const ProfileTable& table, ClassId class_id)
            table.potential[static_cast<std::size_t>(dropper)];
 }
 
-// SECTION 6
 void dth::build_buckets(ProfileTable& table) {
     if (table.potential.size() != table.profile_count) throw std::logic_error("potential dimensions mismatch");
     for (auto& bucket : table.buckets) bucket.clear();
@@ -242,7 +223,6 @@ void dth::validate_profile_edges(const ProfileTable& table) {
         for (std::size_t i : std::views::iota(row_begin, row_end)) {
             const ChildId success_child = table.success_child[i];
             if (success_child < -1 || success_child >= static_cast<ChildId>(table.profile_count)) throw std::logic_error("success child out of range");
-            // validate child
             if (success_child >= 0) {
                 const auto child_index = static_cast<std::size_t>(success_child);
                 if (table.potential[child_index] <= parent_phi) {
@@ -290,23 +270,18 @@ int dth::layer_size(const ProfileTable& table, Potential potential) {
     return static_cast<int>(total);
 }
 
-// SECTION 8
 dth::TransitionValues dth::assemble_transition_values(const ProfileTable& table,
                                                       const dth::MappedArray<double>& values,
                                                       ProfileId checker, ProfileId dropper) {
     TransitionValues result;
 
-    // fills the 60 Si classes for the matrix
     std::size_t profile = static_cast<std::size_t>(checker);
     for (std::size_t action :
          std::views::iota(static_cast<std::size_t>(0), static_cast<std::size_t>(60))) {
         ChildId success_profile = table.success_child[profile * kActions + action];
-        // if child resulted in death I win so +1 for dropper
         if (success_profile == -1) {
             result.success[action] = 1;
         } else {
-            // if child results in continuation, the immediate reward is 0 and the continuation
-            // value is -v(stored)
             ClassId child_class =
                 swapped_child_class(table, dropper, static_cast<ProfileId>(success_profile));
             double stored = values[child_class];
@@ -328,7 +303,6 @@ dth::TransitionValues dth::assemble_transition_values(const ProfileTable& table,
             throw std::logic_error("child value must be finite");
         }
         double p = table.revival[profile];
-        // w.p P[Revival] * -V(stored) is when they survive, +1 for dropper when they don't
         result.failed = p * (-stored) + (1 - p);
     }
 

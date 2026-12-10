@@ -6,14 +6,7 @@ seconds, the Player and Referee state, and the Game state machine. Solver and
 server code read the rules here and do not reimplement them.
 
 All timing values are in seconds. The game clock is absolute: second 0 is
-8:00:00 AM.
-
-Action index equals action second. Normal action seconds are 1..60. During a
-leap-window half-round only the canonical Baku identity as Dropper may also
-use second 61. Checkers are capped at 60, and every other identity is capped
-at 60. These are ordinal literal seconds: action 1 is an immediate
-first-second action. The engine counts successful ST inclusively as
-``check - drop + 1``. See ``docs/RULES.md``.
+8:00:00 AM. Action index equals action second. See ``docs/RULES.md``.
 """
 
 from __future__ import annotations
@@ -23,64 +16,20 @@ from dataclasses import dataclass, field
 from enum import Enum
 from numbers import Integral
 
-# ──────────────────────────────────────────────
-# CLOCK
-# ──────────────────────────────────────────────
-OPENING_START_CLOCK = 12 * 60  # Canonical R1 start: 8:12:00 AM
-# Leap second: inserted at exactly 8:59:60 AM.
-# In game clock seconds: 8:59:00 AM = 59 * 60 = 3540s after game start.
-# A half-round whose start falls in the CLOSED interval [3540, 3600] spans the
-# leap second — a half-round starting at exactly 3600 (8:59:60) still spans
-# the inserted second.
-LS_WINDOW_START = 59 * 60  # 3540 — start of the 8:59 minute
-LS_WINDOW_END = 60 * 60  # 8:59:60 AM (inclusive)
-# ──────────────────────────────────────────────
-# TURN
-# ──────────────────────────────────────────────
-TURN_DURATION_NORMAL = 60  # seconds per half-round (normal)
-TURN_DURATION_LEAP = 61  # seconds per half-round (during LS window)
-FAILED_CHECK_PENALTY = 60  # 1 minute NDD added on failed check
-# ──────────────────────────────────────────────
-# CYLINDER / NDD
-# ──────────────────────────────────────────────
-CYLINDER_MAX = 300  # 5 minutes — at or above this, instant injection
-TOTAL_TTD_MAX = 300  # exactly 5 minutes remains revival-eligible; over is fatal
-DEATH_PROCEDURE_OVERHEAD = 120  # injection + waiting + CPR + recovery (~2 min)
-# ──────────────────────────────────────────────
-# CLOCK ADVANCEMENT
-#
-# Within a round the game clock advances continuously:
-#   turn_duration (per half) + death_duration + DEATH_PROCEDURE_OVERHEAD (if death)
-#   + WITHIN_ROUND_OVERHEAD
-#
-# After a round completes, the clock SNAPS FORWARD to the next whole-minute boundary.
-# This snap absorbs imprecision and matches the manga, where every round starts on
-# an exact minute (R1: 8:12, R2: 8:19, R3: 8:26, R4: 8:30, etc.).
-#
-# No-death round: 60 + 60 + 60 (overhead) = 180s. Snap → 4-minute gap between rounds.
-# Death round (60s death): 60 + 60 + 120 + 60 + 60 = 360s. Snap → 7-minute gap.
-# Manga states that one minute near death consumes five minutes of game time.
-# ──────────────────────────────────────────────
-WITHIN_ROUND_OVERHEAD = 60  # Total procedural time within a round, including settling,
-# injection procedure, role swap). Applied between halves.
-# ──────────────────────────────────────────────
-# REVIVAL PROBABILITY
-#
-# Repository authority: docs/RULES.md. ``death_duration`` is the
-# complete injected dose q = s + 60. The frozen surface is identity-neutral
-# and depends only on vial ST ``s`` and prior TTD.
-# ──────────────────────────────────────────────
+OPENING_START_CLOCK = 12 * 60
+LS_WINDOW_START = 59 * 60
+LS_WINDOW_END = 60 * 60
+TURN_DURATION_NORMAL = 60
+TURN_DURATION_LEAP = 61
+FAILED_CHECK_PENALTY = 60
+CYLINDER_MAX = 300
+TOTAL_TTD_MAX = 300
+DEATH_PROCEDURE_OVERHEAD = 120
+WITHIN_ROUND_OVERHEAD = 60
 REVIVAL_BASELINE = 0.95
 REVIVAL_TTD_DECAY_PER_MINUTE = 0.75
-# Player metadata retained for strategy/feature consumers. It is deliberately
-# absent from the frozen revival calculation, so both canonical presets are
-# identity-neutral.
 PHYSICALITY_HAL = 1.0
 PHYSICALITY_BAKU = 1.0
-
-# ──────────────────────────────────────────────
-# ACTION LEGALITY
-# ──────────────────────────────────────────────
 
 
 class IllegalActionError(ValueError):
@@ -128,8 +77,6 @@ def validate_action(second: int, *, actor: str, role: str, turn_duration: int) -
 class Player:
     name: str
     physicality: float = 1.0
-
-    # ── Mutable game state ──
     cylinder: float = 0.0
     ttd: float = 0.0
     deaths: int = 0
@@ -248,36 +195,35 @@ class Referee:
 class HalfRoundResult(Enum):
     """Outcome of a single half-round."""
 
-    CHECK_SUCCESS = "check_success"  # C found the handkerchief
-    CHECK_FAIL_SURVIVED = "check_fail_survived"  # C failed, died, but was revived
-    CHECK_FAIL_DIED = "check_fail_died"  # C failed, died permanently → game over
-    CYLINDER_OVERFLOW_SURVIVED = (
-        "overflow_survived"  # C's cylinder hit 300 from ST accumulation, survived
-    )
-    CYLINDER_OVERFLOW_DIED = (
-        "overflow_died"  # C's cylinder hit 300 from ST accumulation, died
-    )
+    CHECK_SUCCESS = "check_success"
+    CHECK_FAIL_SURVIVED = "check_fail_survived"
+    CHECK_FAIL_DIED = "check_fail_died"
+    CYLINDER_OVERFLOW_SURVIVED = "overflow_survived"
+    CYLINDER_OVERFLOW_DIED = "overflow_died"
 
 
 @dataclass
 class HalfRoundRecord:
-    """Immutable record of what happened in one half-round. For history/analysis."""
+    """Immutable record of what happened in one half-round. For history/analysis.
+
+    ``dropper`` and ``checker`` are player names. ``st_gained`` is 0 after a
+    failed check. Without a death, ``death_duration`` is 0 and ``survived`` and
+    ``survival_probability`` (the probability before the roll) are None.
+    """
 
     round_num: int
-    half: int  # 1 or 2
-    dropper: str  # player name
-    checker: str  # player name
-    drop_time: int  # second D dropped
-    check_time: int  # second C checked
-    turn_duration: int  # 60 or 61
+    half: int
+    dropper: str
+    checker: str
+    drop_time: int
+    check_time: int
+    turn_duration: int
     result: HalfRoundResult
-    st_gained: float  # squandered time C accumulated (0 if failed check)
-    death_duration: float  # how long C was dead (0 if no death)
-    survived: bool | None  # None if no death, True/False if death occurred
-    game_clock_at_start: float  # absolute game clock when this half-round began
-    survival_probability: (
-        float | None
-    )  # the computed P before the roll (None if no death)
+    st_gained: float
+    death_duration: float
+    survived: bool | None
+    game_clock_at_start: float
+    survival_probability: float | None
 
 
 @dataclass
@@ -302,18 +248,13 @@ class Game:
     player2: Player
     referee: Referee
     first_dropper: Player | None = None
-    # ── Game clock (seconds since 8:00:00 AM) ──
-    # Canonical opening is R1 at 8:12:00 AM.
     game_clock: float = OPENING_START_CLOCK
-    # ── Round tracking ──
     current_half: int = 1
     round_num: int = 0
     game_over: bool = False
     winner: Player | None = None
     loser: Player | None = None
-    # ── History ──
     history: list[HalfRoundRecord] = field(default_factory=list)
-    # ── RNG (seed for deterministic replays) ──
     rng: random.Random = field(default_factory=random.Random)
 
     def __post_init__(self) -> None:
@@ -324,7 +265,6 @@ class Game:
         """Seed the RNG for deterministic games."""
         self.rng.seed(seed)
 
-    # CLOCK
     def get_turn_duration(self) -> int:
         """
         Returns 60 normally, 61 if the current game_clock falls in the
@@ -361,16 +301,12 @@ class Game:
         gc = int(self.game_clock)
         if gc < LS_WINDOW_END:
             snapped = ((gc // 60) + 1) * 60
-            # If snap lands on 3600 (the leap second itself, 8:59:60),
-            # push to 3601 (9:00:00) — 3600 is not a minute boundary.
             if snapped == 3600:
                 snapped = 3601
             self.game_clock = snapped
         elif gc <= 3600:
-            # At the leap second: next wall-clock minute is 9:00:00
             self.game_clock = 3601
         else:
-            # Post-leap: wall-clock minutes at 3601, 3661, 3721, 3781, ...
             elapsed = gc - 3601
             self.game_clock = 3601 + ((elapsed // 60) + 1) * 60
 
@@ -384,17 +320,14 @@ class Game:
         """
         gc = int(self.game_clock)
         if gc < LS_WINDOW_END:
-            # Pre-leap: normal conversion
             total_seconds = gc
             hours = 8 + total_seconds // 3600
             remainder = total_seconds % 3600
             minutes = remainder // 60
             seconds = remainder % 60
         elif gc == LS_WINDOW_END:
-            # THE leap second
             hours, minutes, seconds = 8, 59, 60
         else:
-            # Post-leap: subtract 1 because one elapsed second was the inserted LS
             total_seconds = gc - 1
             hours = 8 + total_seconds // 3600
             remainder = total_seconds % 3600
@@ -402,7 +335,6 @@ class Game:
             seconds = remainder % 60
         return f"{hours}:{minutes:02d}:{seconds:02d} AM"
 
-    # ROLE ASSIGNMENT
     def get_roles_for_half(self, half: int) -> tuple[Player, Player]:
         """
         Returns (dropper, checker) for the given half of the current round.
@@ -428,7 +360,6 @@ class Game:
             checker = self.player2
         return dropper, checker
 
-    # CORE GAME LOOP
     def play_half_round(self, drop_time: int, check_time: int) -> HalfRoundRecord:
         """Execute one half-round, rolling RNG for any required survival check.
         This is the main entry point for normal gameplay. For deterministic
@@ -552,7 +483,6 @@ class Game:
                 self.round_num += 1
         return record
 
-    # VALIDATION
     def validate_drop_time(
         self, drop_time: int, turn_duration: int, actor: str | None = None
     ) -> int:
@@ -608,8 +538,6 @@ class Game:
             )
         except IllegalActionError as exc:
             raise ValueError(str(exc)) from exc
-
-    # GAME STATE QUERIES
 
 
 class GameOverError(Exception):

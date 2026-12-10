@@ -1,14 +1,3 @@
-// Entry point: one snapshot in, one screen out, on a single full-screen stage.
-//
-// The server owns all game state, so this holds only the latest snapshot and
-// re-renders on every change. Every mutating call carries the sequence number
-// of the snapshot it was decided from, which is what makes a double-submit or
-// a stale second tab a 409 rather than a replayed move.
-//
-// Each decision is staged in two cuts: the scene (the three figures and a
-// caption) waits for a click or Enter before the minute clock starts.
-// The server sees one decision phase for these two screens.
-
 import {
   ApiError,
   acknowledge,
@@ -121,14 +110,11 @@ async function commit(call: () => Promise<Snapshot>, timedOut = false): Promise<
   try {
     snapshot = await call();
     if (snapshot.phase !== "game_over") closeBoard();
-    // A transcript failure must not hide an accepted move or permit a replay.
     if (snapshot.phase === "game_over") {
       void getTranscript().then((history) => {
         transcript = history;
         if (snapshot?.phase === "game_over") render();
       }).catch(() => {});
-      // The player may read the result and type a name for a minute or more;
-      // an idle server answers that post seconds late.
       keepServerReady();
       board = "loading";
       void getLeaderboard().then(
@@ -144,7 +130,6 @@ async function commit(call: () => Promise<Snapshot>, timedOut = false): Promise<
       try {
         snapshot = await readSession();
         playersAtCommit = null;
-        // Another tab moved the series on; its next result opens on the win screen.
         if (snapshot.phase !== "game_over") closeBoard();
         render();
         showError("That move was out of date, so the board was reloaded.");
@@ -229,7 +214,6 @@ async function acknowledgeAhead(current: Snapshot): Promise<void> {
   } catch (error) {
     failure = error;
     try {
-      // The acknowledgement may have landed; the server's state decides.
       snapshot = await readSession();
       if (error instanceof ApiError && error.status === 409) {
         failure = "That move was out of date, so the board was reloaded.";
@@ -311,7 +295,6 @@ function commitSecond(current: Snapshot): void {
 function cutToAction(): void {
   if (beatOver) return;
   if (ackPending) {
-    // The legal seconds are not here yet; open the clock when they arrive.
     cutRequested = true;
     screen?.querySelector(".caption")?.classList.add("waiting");
     return;
@@ -321,8 +304,6 @@ function cutToAction(): void {
   tickedSecond = 0;
   timeoutSubmitted = false;
   if (snapshot) shownSecond = secondOnClock(0, snapshot.legal_seconds);
-  // The whole turn is scheduled on the audio clock now, so the beats, the
-  // count, and the pointer share one timeline from this instant.
   if (snapshot) {
     scheduleTurn(snapshot.turn_duration);
     keepServerReady(snapshot.turn_duration);
@@ -352,8 +333,6 @@ function render(): void {
   screen.classList.toggle("floor", false);
   screen.classList.toggle("opening", current.phase === "rules");
 
-  // A fresh reveal is held behind black for a moment: the seconds are
-  // decided, and the anticipation is the point.
   if (current.phase === "awaiting_ack" && current.sequence !== heldSequence) {
     keepServerReady();
     heldSequence = current.sequence;
@@ -367,10 +346,7 @@ function render(): void {
   stage.classList.toggle("result-stage", current.phase === "awaiting_ack");
   stage.classList.toggle("revealing", current.phase === "awaiting_ack" && holdOver);
   stage.style.setProperty("--reveal-ms", `${REVEAL_MS}ms`);
-  // The scene drawn ahead of an acknowledgement stays live, so its gesture registers.
   screen.inert = busy && !ackPending;
-  // The result screen alone shows the half-round's growth in red; every other
-  // screen draws the bars in one colour.
   drawHud(held ? null : current, transcript, current.phase === "awaiting_ack" ? playersAtCommit : null);
   if (held) {
     screen.innerHTML = "";
@@ -390,7 +366,6 @@ function render(): void {
       break;
     case "awaiting_action":
       if (beatOver) {
-        // The commit reads the field and the clock at the moment of the gesture.
         renderLive(screen, current, shownSecond, () => commitSecond(current));
       } else {
         renderBeat(screen, current);
@@ -432,7 +407,7 @@ function loop(): void {
     if (snapshot.phase === "game_over" && !boardOpen) {
       drawVictory(context, canvas.width, canvas.height, snapshot);
     } else if (showScene) {
-      drawScene(context, canvas.width, canvas.height, snapshot, performance.now() - started);
+      drawScene(context, canvas.width, canvas.height, snapshot);
     } else {
       context.fillStyle = "#000000";
       context.fillRect(0, 0, canvas.width, canvas.height);
@@ -441,19 +416,14 @@ function loop(): void {
       const plate = screen?.querySelector<HTMLElement>("[data-dialplate]");
       const elapsed = turnElapsedMs();
       if (plate) setHands(plate, snapshot, elapsed);
-      // The count beneath the plate rises on the instant each beat is heard:
-      // after beat k it names second k + 1, the one now passing, and holds
-      // at the last legal second for the final beat.
-      const second = Math.min(snapshot.turn_duration, Math.floor(elapsed / 1000));
-      if (second !== tickedSecond) {
-        tickedSecond = second;
-        shownSecond = secondOnClock(second, snapshot.legal_seconds);
+      const beats = Math.min(snapshot.turn_duration, Math.floor(elapsed / 1000));
+      if (beats !== tickedSecond) {
+        tickedSecond = beats;
+        shownSecond = secondOnClock(beats, snapshot.legal_seconds);
         const count = screen?.querySelector<HTMLElement>("[data-count]");
         if (count) count.textContent = String(shownSecond);
       }
-      // The minute is up: the rules give no more time, so the turn ends on
-      // the last legal second. The referee still validates it like any other.
-      if (second >= snapshot.turn_duration && !timeoutSubmitted) {
+      if (beats >= snapshot.turn_duration && !timeoutSubmitted) {
         timeoutSubmitted = true;
         const current = snapshot;
         const last = current.legal_seconds[current.legal_seconds.length - 1];
@@ -464,10 +434,6 @@ function loop(): void {
   requestAnimationFrame(loop);
 }
 
-// Enter advances every screen without reaching for the mouse, matching the
-// terminal's press-Enter-to-continue pauses. Enter opens the clock from the
-// scene. On the clock it commits the typed second, or the second the count
-// names when the field is empty.
 document.addEventListener("keydown", (event) => {
   unlockTicking();
   if (event.repeat && event.key === "Enter") {
@@ -494,8 +460,7 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   if (snapshot.phase === "awaiting_action" && event.key === "Enter") {
-    // Prevent the default here so the form does not also submit; `commit`
-    // is guarded by `busy` either way.
+    // constraint: Enter in a form field also submits the form (HTML implicit submission) unless the keydown is cancelled.
     event.preventDefault();
     if (!beatOver) {
       cutToAction();
@@ -511,8 +476,6 @@ document.addEventListener("keydown", (event) => {
   }
   if (event.key === "Enter" && snapshot.phase === "game_over") {
     event.preventDefault();
-    // Enter posts a typed name. With the name field empty it moves on, so the
-    // keyboard can always leave the standings.
     const field = screen?.querySelector<HTMLInputElement>("[data-name] input");
     const form = field?.value.trim() ? "[data-name]" : "[data-next]";
     (screen?.querySelector<HTMLButtonElement>(`${form} button[type="submit"]`)
@@ -522,7 +485,7 @@ document.addEventListener("keydown", (event) => {
 document.addEventListener("pointerdown", () => {
   unlockTicking();
 });
-// Capture before a button submits, so one click cannot advance two screens.
+// constraint: a capture-phase listener runs before the button's own click handler, so one click cannot advance two screens.
 document.addEventListener("click", (event) => {
   if (!opening && (!busy || ackPending) && snapshot?.phase === "awaiting_action" && !beatOver) {
     event.preventDefault();
@@ -553,11 +516,9 @@ async function start(): Promise<void> {
       snapshot = await restartSession(previous.sequence);
     } catch (error) {
       if (!(error instanceof ApiError) || error.status !== 409) throw error;
-      // The previous page may have committed its last request during reload.
       const latest = await readSession();
       snapshot = await restartSession(latest.sequence);
     }
-    // Prepare the public decision while the player reads. Hal chooses no action here.
     snapshot = await begin(snapshot.sequence);
     starting = false;
     keepServerReady();

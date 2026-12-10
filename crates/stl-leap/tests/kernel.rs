@@ -128,7 +128,6 @@ fn unsupported_residue(count: usize, rng: &mut Rng) -> Vec<([f64; A], f64)> {
 #[test]
 fn kernel_matches_lp_with_spare_lanes() {
     let mut rng = Rng(1981);
-    // Monotone payoffs exercise the closed-form equalizer; random ones the clipped check.
     let mut stages: Vec<([f64; A], f64)> = (0..23)
         .map(|_| {
             let mut s: [f64; A] = std::array::from_fn(|_| rng.uniform(-0.7, 0.7));
@@ -239,10 +238,8 @@ fn residue_modes_agree_with_lp() {
                     assert_eq!(before.kind, after.kind);
                     assert_eq!(before.value.to_bits(), after.value.to_bits());
                 } else if *f < s[0] {
-                    // The packing LP needs f > s[0]; HiGHS takes these stages.
                     assert_eq!(after.kind, kind::UNSOLVED);
                 } else {
-                    // With f > s[0] the lifted pure bounds settle every window stage.
                     assert!(!window);
                     assert!([kind::PACKING, kind::KINK].contains(&after.kind));
                     assert!((after.value - lp(s, *f, window)).abs() <= 1e-8);
@@ -269,7 +266,6 @@ fn kink_seeds_follow_the_shifted_kink_and_restart_per_chunk() {
     }
     let tiled: Vec<_> = stages.iter().copied().cycle().take(30 * 80).collect();
     let solved = Stages::new(&tiled).sweep(false, Residue::Kink);
-    // Each 1024-class chunk starts without a seed, so its first residue stage uses the LP.
     assert!(
         [0, 1024, 2048]
             .iter()
@@ -319,7 +315,6 @@ fn packing_scales_with_the_stage_and_rejects_stages_without_packing_form() {
             .expect("a certified basis");
         assert!((value - scale * VALUE).abs() < 1e-9);
     }
-    // f <= s[0] + 1e-12 has no packing form; neither does a nonfinite payoff.
     for (s, f) in [
         ([1.0; A], 0.0),
         ([1.0; A], 1.0 + 1e-13),

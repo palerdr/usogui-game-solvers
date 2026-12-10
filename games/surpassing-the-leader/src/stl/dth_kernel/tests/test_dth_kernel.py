@@ -15,8 +15,6 @@ from stl import dth_kernel as kernel
 
 N = m.N
 DEAD_ANCHOR = ((240, 0, 240, 0), 0.3372132166291093)
-# The dead-band anchor and its subtree occupy layers >= 1082 (dead x dead).
-STOP = 1082
 
 
 @pytest.fixture(scope="module")
@@ -70,9 +68,13 @@ def test_layer_pairs(table: m.ProfileTable, counts: np.ndarray) -> None:
 
 
 def test_kernel_matches_oracle_on_one_layer(table: m.ProfileTable) -> None:
-    # smooth synthetic values so rung 2 certifies often; children live in other
-    # layers, so kernel writes
-    # inside layer 374 never feed the oracle's reads
+    """The kernel matches the scalar ladder on 3000 classes of layer 374.
+
+    Smooth synthetic values make rung 2 certify often. Children live in other
+    layers, so the kernel's writes never feed the oracle's reads. Rounding at the
+    certificate edge may send at most three classes to the LP that a scalar rung
+    certifies.
+    """
     rng = np.random.default_rng(0)
     values = 0.9 * np.sin(
         np.linspace(0, 6, N + 1)[None, :] + np.linspace(0, 3, N)[:, None]
@@ -100,18 +102,16 @@ def test_kernel_matches_oracle_on_one_layer(table: m.ProfileTable) -> None:
     kinds = kinds[pcs, pds]
     assert np.array_equal(kinds == m.UNSOLVED, need_lp)
     routed = np.bincount(kinds[~need_lp], minlength=3)
-    assert routed[m.SUPPORT] > 0  # the smooth data exercises rung 2
+    assert routed[m.SUPPORT] > 0
     lp_disagreements = 0
     for i in range(pcs.size):
         pc, pd = int(pcs[i]), int(pds[i])
-        s, f = m.class_values(
-            pc, pd, values, table
-        )  # children live in other layers: untouched by these writes
+        s, f = m.class_values(pc, pd, values, table)
         if need_lp[i]:
             r1 = m.try_rung1(s, f)
             r2 = m.try_rung2(s, f)
             if r1.certified or (r2 is not None and r2.certified):
-                lp_disagreements += 1  # rounding at the certificate edge; must be rare
+                lp_disagreements += 1
             continue
         expected = m.solve_class(s, f)
         assert abs(values[pc, pd] - expected.value) <= m.MAX_SADDLE_GAP + 1e-12
@@ -198,16 +198,18 @@ def test_ladder_matches_solve_class() -> None:
 
 
 def test_dead_band_anchor(table: m.ProfileTable, counts: np.ndarray) -> None:
-    values, kinds, routed = kernel.build(table, stop_at=STOP, log=quiet)
+    """Sweep down to the dead-band anchor's layer, which holds the anchor's whole
+    subtree, then recheck a strided sample of the solved classes."""
     pc = pd = m.profile(240, 0, table)
+    stop = int(table.phi[pc] + table.phi[pd])
+    values, kinds, routed = kernel.build(table, stop_at=stop, log=quiet)
     assert abs(values[pc, pd] - DEAD_ANCHOR[1]) <= m.MAX_SADDLE_GAP
     solved = ~np.isnan(values[:, : m.N])
     assert np.array_equal(solved, kinds != m.UNSOLVED)
-    assert solved.sum() == counts[STOP:].sum() == routed.sum()
+    assert solved.sum() == counts[stop:].sum() == routed.sum()
     pcs, pds = np.nonzero(solved)
-    assert (table.phi[pcs] + table.phi[pds] >= STOP).all()
+    assert (table.phi[pcs] + table.phi[pds] >= stop).all()
     assert (np.abs(values[pcs, pds]) <= 1 + 1e-9).all()
-    # every solved class re-derives independently to within the gate
     for i in range(0, pcs.size, max(1, pcs.size // 60)):
         c = int(pcs[i]) * m.N + int(pds[i])
         assert (

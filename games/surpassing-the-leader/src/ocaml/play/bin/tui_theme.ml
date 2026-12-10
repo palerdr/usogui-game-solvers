@@ -113,7 +113,6 @@ let bg () =
   | Color -> color_palette_mono.(0)
   | Safe -> A.black
 
-(* Normalised 8x8 Bayer matrix. Values in [0, 63], divided by 64 below. *)
 let bayer_matrix =
   [|
     [| 0; 32; 8; 40; 2; 34; 10; 42 |];
@@ -141,8 +140,7 @@ let dither palette ~x ~y ~v =
   let frac = scaled -. float_of_int lo in
   if frac > bayer x y then palette.(hi) else palette.(lo)
 
-let halfblock_cell ~top ~bot = I.string A.(fg top ++ A.bg bot) "\xe2\x96\x80"
-(* U+2580 UPPER HALF BLOCK in UTF-8 *)
+let halfblock_cell ~top ~bot = I.string A.(fg top ++ A.bg bot) "\u{2580}"
 
 let render_field palette ~w ~h f =
   let rows = h / 2 in

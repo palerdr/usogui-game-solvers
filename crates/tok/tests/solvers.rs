@@ -43,7 +43,6 @@ fn d1_lp_is_zero_and_certified() {
     let profile = lp::plan_profile(&form, &layers, &sol.plans);
     let (lower, upper) = saddle_gap(&layers, &profile);
     assert!(upper - lower < 1e-9);
-    // P0 announces 11 at every bead count, as in the object-tree test of solve.py.
     for (x, row) in profile.behavior[0].chunks(HANDS).enumerate() {
         assert!(
             (row[HANDS - 1 - x] - 1.0).abs() < 1e-9,

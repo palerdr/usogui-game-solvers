@@ -6,37 +6,6 @@ import Formal.MatrixGame.Transform
 
 This module proves the properties of the repository-wide revival surface
 (`docs/REVIVAL_MODEL.md`) that the solvers and their documents rely on.
-
-Conventions.
-
-* `Formal.DTH.revival s t` (from `Formal/DTH/Rules.lean`) is the seconds surface
-  `0.95 (1 - s/240) 0.75^(t/60)` on the eligible region and `0` elsewhere. `s`
-  is the ST in the vial before the failed check, `t` the accrued TTD, both
-  natural numbers of seconds. The dose is `q = s + 60`.
-* `Survives s t` is the dose form `s + 60 < 300 ∧ t + (s + 60) ≤ 300`, the form
-  of `src/dth/solver.py:63-65`.
-* `bucketRevival C F τ q` mirrors `AbstractRuleset.revival_probability`
-  (`src/abstract/rules.py:178-189`), as the retired Rust `revival_probability`
-  of `abstract_solver_rs` did: it takes the prior TTD
-  `τ` and the dose `q` in bucket units, recovers the load `q - F`, and clamps
-  to `[0, 1]`.
-* `refereeProb` mirrors `Referee.compute_survival_probability`
-  (`src/stl/engine/game.py:171-200`).
-* All probabilities are real numbers. `0.75^(t/60)` is `Real.rpow`. Where a
-  claim concerns binary64 results, the module states an explicit abstract
-  rounding model and proves the claim inside that model. No theorem here
-  asserts IEEE bit-level behaviour.
-* "Rounds to `e` at 4 decimals" means `e - 1/20000 ≤ x < e + 1/20000`
-  (round half up), `RoundsTo4`.
-
-Main results: eligibility equivalences, positivity iff eligibility, the range
-and strict bounds, monotonicity, the zero set of the dose factor, the true
-minimum `P(239, 1)`, the table and ledger values, the half-life
-`60 ln 2 / ln (4/3) ∈ (144.55, 144.6)` (the docs formerly stated `144.3`, now corrected to `144.6`), the
-`0.748` rounding error, the death-count bound `deaths ≤ t/60` (the docs
-formerly reversed it), the referee floor threshold `ln 0.4 / ln 0.88 ∈ [7.165, 7.168)`, the
-frontier values, bucket invariance, independence of the game graph from the
-numeric surface, and `V ∈ [-1, 1]`.
 -/
 
 open Real

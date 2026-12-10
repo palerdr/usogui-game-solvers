@@ -41,7 +41,6 @@ def hand(*cards: str) -> int:
     return make_hand_mask(parse_card(card) for card in cards)
 
 
-# Canonical Round-1 constructions: 36 is four eights plus four; 15 is A-2-3-4-5.
 HAND_36 = hand("8c", "8d", "8h", "8s", "4d")
 HAND_36_OVERLAP = hand("8c", "8d", "8h", "8s", "4c")
 HAND_15 = hand("Ac", "2c", "3c", "4c", "5c")
@@ -164,8 +163,9 @@ class UpperChanceAndSharedDeckTests(TestCase):
         self.assertEqual(mask_popcount(HAND_36), 5)
         self.assertEqual(rank_sum(HAND_36), 36)
         self.assertEqual(rank_sum(HAND_15), 15)
+        wrong_sum_for_team_0 = (HAND_15, HAND_15)
         with self.assertRaises(ValueError):
-            apply(state, (HAND_15, HAND_15))  # Team 0's hand sums to the wrong target.
+            apply(state, wrong_sum_for_team_0)
         four_cards = HAND_36 & ~card_mask(parse_card("4d"))
         with self.assertRaises(ValueError):
             apply(state, (four_cards, HAND_15))
@@ -250,7 +250,6 @@ class UpperChanceAndSharedDeckTests(TestCase):
         self.assertFalse(record.calamity)
         self.assertEqual(record.actions, ())
         self.assertEqual(record.chosen_metal_cards, (25, 8))
-        # Round-1 antes returned (23 -> 24), then the round-2 ante of 2 is paid.
         self.assertEqual(tuple(p.sealed_bios for p in settled.lower), (22, 22))
         self.assertEqual(tuple(p.remaining_metal_cards for p in settled.lower),
                          ((26, 36, 39, 45), (15, 44, 47, 63)))
@@ -351,7 +350,6 @@ class BettingAndSettlementTests(TestCase):
         state = check_check(betting_state(HAND_36_OVERLAP, HAND_15))
         self.assertEqual(state.history[0].winner, Team.ONE)
         self.assertTrue(state.history[0].calamity)
-        # Winner gets the two-BIOS pot; loser destroys one more; both then ante two.
         self.assertEqual(tuple(player.sealed_bios for player in state.lower), (20, 23))
         self.assertEqual(sum(player.sealed_bios for player in state.lower), 43)
 
@@ -429,7 +427,6 @@ class MatchTerminationTests(TestCase):
         self.assertEqual(legal_actions(state), ())
         with self.assertRaises(ValueError):
             apply(state, 25)
-        # The losing side starts each later round lower by the next required ante.
         self.assertEqual([before[1] for before in sealed_before_round], [23, 21, 18, 14, 9])
 
     def test_terminal_returns_cover_both_winners_and_modeled_tie(self) -> None:
@@ -456,8 +453,6 @@ class MatchTerminationTests(TestCase):
         state = apply(apply(state, target_0), target_1)
         valid_hand = generate_legal_hands(target_0, state.available_deck_mask)[0]
         state = apply(state, (valid_hand, None))
-        # Team 0 receives the ten-BIOS pot, producing ten sealed BIOS on each side;
-        # Team 1's one residual second must therefore decide the modeled endurance tie.
         lower_0 = replace(state.lower[0], sealed_bios=0, remaining_air_seconds=0)
         lower_1 = replace(state.lower[1], sealed_bios=10, remaining_air_seconds=1)
         state = replace(state, lower=(lower_0, lower_1))

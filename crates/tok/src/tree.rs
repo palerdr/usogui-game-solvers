@@ -1,7 +1,13 @@
 //! The game tree of `D_K` as arrays, organized by public transcript.
 //!
-//! Public nodes are sorted by (parent node, announced total), slots by (public node, own beads),
-//! and alive pairs by public node. Column a of an actor slot announces own beads + a + 1.
+//! A public node is the ordered transcript of misses. It keeps the bead pairs `(x0, x1)` that are
+//! still alive there: every announcement so far was legal for its actor and missed. Layer `d`
+//! holds the decisions of turn `d / 2 + 1`; P0 acts on even layers and P1 on odd layers. A slot
+//! (public node, own beads) of the actor is an information set, and one alive pair is one decision
+//! node of the full tree. `D_3` has 66,430,111 tree nodes, 937,252 public nodes and 3,175,048
+//! information sets. Public nodes are sorted by (parent node, announced total), slots by (public
+//! node, own beads), and alive pairs by public node. Column a of an actor slot announces own
+//! beads + a + 1.
 
 use crate::{Error, HANDS};
 

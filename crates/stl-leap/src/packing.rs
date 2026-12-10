@@ -4,12 +4,7 @@
 //! the stage matrix is `M = f 11^T - d A`. The pair
 //! `max {1^T y : A^T y <= 1, y >= 0} = min {1^T x : A x >= 1, x >= 0} = z`
 //! gives the mixtures `p = y / z`, `q = x / z` and the value `f - d / z`. The tableau starts from
-//! the slack basis or from the crash basis in which every packing variable is basic. That basis
-//! matrix `A^T` is lower triangular Toeplitz, so its inverse is the Toeplitz matrix of the series
-//! `c` with `c[0] = 1`, `c[k] = -sum_{m=1..k} a[m] c[k-m]`, which the stage kernel's recurrence
-//! also computes. A crash start has wrong-signed reduced costs and basic values on a residue
-//! stage; the solver zeroes the positive reduced costs, runs the dual simplex to primal
-//! feasibility, restores the true costs and finishes with the primal simplex. A crash solve that
+//! the slack basis or from the recurrence crash basis of docs/LEAP.md, and a crash solve that
 //! fails restarts from the slack basis. Every candidate passes only after both saddle bounds,
 //! checked on all 60 rows and columns, lie within `1e-6`.
 
@@ -158,7 +153,8 @@ impl Packer {
             let (row, col) = match (primal, dual) {
                 (true, true) => return Some(()),
                 (true, false) => {
-                    // Enter the last largest reduced cost; leave on the first smallest ratio.
+                    // constraint: `max_by` returns the last of equal maxima, so the entering
+                    // column is the last largest reduced cost.
                     let col = (0..N)
                         .filter(|&j| t(self, N, j) > EPS)
                         .max_by(|&i, &j| t(self, N, i).total_cmp(&t(self, N, j)))?;

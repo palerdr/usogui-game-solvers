@@ -1,36 +1,13 @@
 //! Tower of Karma, the game `D_K` from *Usogui*: rules, solvers, certificate and an abstraction
 //! study.
 //!
-//! # The game
-//!
-//! Each player secretly picks 1 to 10 beads. P0 picks first and P1 does not see the pick. Then the
-//! players take turns to announce the total, P0 first, for K turns each. An announcement must lie
-//! between own beads + 1 and own beads + 10. The first player who names the true total wins 1 and
-//! the other loses 1. When all 2K announcements miss, the game is a draw. The game is zero-sum
-//! and has no chance moves, so it has one value: P0's equilibrium payoff.
-//!
-//! # The public tree
-//!
-//! The full game tree of `D_3` has 66,430,111 nodes. [`tree`] stores it as arrays instead. A public
-//! node is the ordered transcript of misses. It keeps the bead pairs (x0, x1) that are still alive
-//! there: every announcement so far was legal for its actor and missed. Layer d holds the
-//! decisions of turn d / 2 + 1; P0 acts on even layers and P1 on odd layers. A slot is a pair
-//! (public node, own beads) of one player, and the actor's slots are exactly its information
-//! sets. One alive pair is one decision node of the full tree. `D_3` has 937,252 public nodes and
-//! 3,175,048 information sets.
-//!
-//! # The solve
-//!
-//! - [`lp`] writes the sequence-form linear program on the arrays and solves it with `HiGHS`. P1's
-//!   strategy comes back as the row duals.
-//! - [`cfr`] runs CFR+ with full traversals of the arrays: [`traversal`] passes reach
-//!   probabilities down and counterfactual values up. [`traversal::saddle_gap`] bounds the game
-//!   value between the two best-response values of the average strategy.
-//! - [`certificate`] proves those bounds again through the rules engine [`rules`] alone, reading
-//!   each strategy from a [`table::StrategyTable`] by information state. It never reads the
-//!   arrays, so a bug in [`tree`] cannot certify itself.
-//! - [`abstraction`] asks how much a player loses when its last decisions are keyed by coarser
-//!   state than the full information set.
+//! [`rules`] holds the game of `games/tower-of-karma/src/docs/RULES.md`, and [`tree`] stores it
+//! as public-tree arrays. [`lp`] solves the sequence-form LP with `HiGHS`; [`cfr`] runs CFR+ by
+//! [`traversal`] of the arrays, and [`traversal::saddle_gap`] bounds the value between the two
+//! best-response values of the average strategy. [`certificate`] proves those bounds again through
+//! [`rules`] alone, reading each strategy from a [`table::StrategyTable`], so a bug in [`tree`]
+//! cannot certify itself. [`abstraction`] measures what a player loses when its last decisions
+//! are keyed by coarser state than the full information set.
 
 pub mod abstraction;
 pub mod certificate;

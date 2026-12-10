@@ -195,39 +195,38 @@ pub fn forward(limit: u32) -> Result<BTreeMap<Key, Bits>, Error> {
         };
         let within = |child: Option<Key>| child.filter(|c| c.clock() <= limit);
         if let Some(child) = within(key.child(0)) {
-            // Column c of the successor rows becomes the child row of dropper c.
-            let (columns, stride) = transpose(&successors(&bits).words, bits.stride, N, bits.cols);
+            let (by_dropper, stride) =
+                transpose(&successors(&bits).words, bits.stride, N, bits.cols);
             let child_bits = pending
                 .entry(child)
                 .or_insert_with(|| Bits::new(child.columns()));
             for col in 0..bits.cols {
-                child_bits.or_row(key.dropper(col), &columns[col * stride..][..stride]);
+                child_bits.or_row(key.dropper(col), &by_dropper[col * stride..][..stride]);
             }
         }
-        // Group the revivals by child key; a group's rows are the checkers' reset profiles.
-        let mut groups: BTreeMap<Key, Vec<u64>> = BTreeMap::new();
+        let mut revivals_by_child: BTreeMap<Key, Vec<u64>> = BTreeMap::new();
         for pc in (0..N_ALIVE).filter(|&pc| bits.row(pc).iter().any(|&w| w != 0)) {
             let Some(child) = within(key.child(u32::from(p.st[pc]) + 60)) else {
                 continue;
             };
-            let merged = groups
+            let rows_by_reset = revivals_by_child
                 .entry(child)
                 .or_insert_with(|| vec![0; RESETS * bits.stride]);
             let reset = p
                 .reset_column(p.fail[pc] as usize)
                 .expect("a revival resets the vial");
             or(
-                &mut merged[reset * bits.stride..][..bits.stride],
+                &mut rows_by_reset[reset * bits.stride..][..bits.stride],
                 bits.row(pc),
             );
         }
-        for (child, merged) in groups {
-            let (columns, stride) = transpose(&merged, bits.stride, RESETS, bits.cols);
+        for (child, rows_by_reset) in revivals_by_child {
+            let (by_dropper, stride) = transpose(&rows_by_reset, bits.stride, RESETS, bits.cols);
             let child_bits = pending
                 .entry(child)
                 .or_insert_with(|| Bits::new(child.columns()));
             for col in 0..bits.cols {
-                let resets = &columns[col * stride..][..stride];
+                let resets = &by_dropper[col * stride..][..stride];
                 if matches!(child, Key::Rev(_)) {
                     child_bits.or_row(key.dropper(col), resets);
                 } else {

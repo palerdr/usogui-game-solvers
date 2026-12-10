@@ -65,9 +65,11 @@ C[14][0][0] = 1, otherwise C[14][.][.] = 0
 
 give `C[1][5][n] = |L(D, n)|`. Unranking draws an integer `u` in `[0, C[1][5][n])`
 and walks `v = 1..13`, choosing `j` by the cumulative counts, then chooses
-which `j` of the `a_v` available suits uniformly. The table is 13 x 6 x 65
-integers, built once per `(D, n)`, about 2e4 operations. Every legal mask has
-probability exactly `1 / |L(D, n)|`, and a zero count is a no-rank.
+which `j` of the `a_v` available suits by the combinatorial number system.
+The table is 13 x 6 x 65 integers and takes about 2e4 operations to build. It
+depends on the deck alone, so one build serves both targets of a round. Every
+legal mask has probability exactly `1 / |L(D, n)|`, and a zero count is a
+no-rank.
 
 A round draws both hands against the same pre-round deck, resamples a double
 no-rank while a resolving outcome exists, settles `N` when none does, and
@@ -172,7 +174,7 @@ K1 to K4 run on this machine. K3 needs the laptop and its CUDA toolchain.
 `generate_legal_hands` on the full deck, on 200 seeded decks of 5 to 42 cards
 and for every target 0..69 on eleven small decks; unranking every integer in
 `[0, count)` yields every legal hand exactly once on 21 decks of 8 to 19 cards
-for every target 6..64. `uv run python -B -m src.kernel.dp` builds one table
+for every target 6..64. `uv run python -B -m src.kernel dp` builds one table
 and unranks ten hands per deck over 200,000 seeded decks of 12 to 52 cards:
 
 | Threads | Tables/s | Unranks/s | Time per table and ten unranks |
@@ -204,14 +206,14 @@ the engine, class and next deck equal, all five reachable classes seen. The
 dense counts are consistent across rounds (each child row sums to its parent
 cell) and reproduce under the same seed and batch.
 
-Gate 3 at full scale, `uv run python -B -m src.kernel.sampler round1`:
+Gate 3 at full scale, `uv run python -B -m src.kernel sampler round1`:
 
 | Rounds per pair | Cells | Max abs z | Mean abs z | Wall |
 |---|---|---|---|---|
 | 1e8 | 150 | 2.33 | 0.51 | 1,006 s on 15 threads |
 
 The run is `docs/results/kernel-round1-parity.json`. Throughput of
-`uv run python -B -m src.kernel.sampler bench`, five-round trajectories:
+`uv run python -B -m src.kernel sampler bench`, five-round trajectories:
 
 | Threads | Trajectories/s |
 |---|---|

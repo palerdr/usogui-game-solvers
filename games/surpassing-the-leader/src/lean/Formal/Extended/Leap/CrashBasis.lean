@@ -11,38 +11,6 @@ import Formal.Toeplitz.Equalizer
 basis") and `_crash` in `src/stl/solver/leap_kernel.py`
 start the packing simplex from the basis in which every packing variable is
 basic. This file proves the exact-arithmetic mathematics of that start.
-
-Conventions. Indices are `0`-based, as in the kernel code. The stage matrix is
-`Formal.Toeplitz.toeplitz n s f` (`M[d, c] = s[c - d]` for `d ≤ c`, else `f`;
-the row player is the Dropper and maximizes). With `d = f - s[0]`, the packing
-coefficients are `a[k] = (f - s[k]) / d` (`_coefficients`), and
-`A[i, j] = a[j - i]` for `j ≥ i`, so `M = f 11ᵀ - d A`. The packing LP is
-`max 1ᵀ y` subject to `Aᵀ y + w = 1`, `y, w ≥ 0`; variables are indexed by
-`Fin n ⊕ Fin n`, with `Sum.inl i` the packing variable `y[i]` (cost `1`) and
-`Sum.inr j` the slack `w[j]` (cost `0`). The reduced cost of a variable is
-`c_j - c_Bᵀ B⁻¹ G_j`, the value `_objective` writes into row `N` of the
-tableau; the problem maximizes, so optimality needs every reduced cost `≤ 0`
-(`_optimize`'s `dual` test).
-
-Main results:
-
-* `ltToeplitz_mul`, `ltToeplitz_mul_crash`, `inv_ltToeplitz`: lower-triangular
-  Toeplitz matrices multiply as truncated power series, and the inverse of
-  `Aᵀ` has first column `c`, `c[0] = 1`, `c[k] = -∑_{m=1}^{k} a[m] c[k-m]`
-  (CRATES-CRASH-1).
-* `crash_basicValues`, `crash_reducedCost_slack`: the basic values are the
-  prefix sums of `c`, and the reduced cost of slack `j` is
-  `-(c[0] + ... + c[n-1-j])` (CRATES-CRASH-2).
-* `kernelWeights_eq_prefixSum`, `weights_eq_prefixSum`: the kernel weights
-  `r` of `sweep_batch` are the same prefix sums (CRATES-CRASH-3).
-* `crash_residue_infeasible`, `crash_primal_feasible_iff`,
-  `crash_dual_feasible_iff`, `card_basic_packing_eq_card_nonbasic_slack`
-  (STL-LP-2).
-* `reducedCost_zeroPositive`, `objective_le_of_dual_feasible`,
-  `abs_accepted_sub_le`, `abs_rounded_accepted_sub_le` (CRATES-CRASH-5).
-
-All statements are over `ℝ` in exact arithmetic unless a theorem states an
-explicit rounding model.
 -/
 
 open Finset Matrix PowerSeries

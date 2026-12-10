@@ -6,53 +6,8 @@ import Formal.Toeplitz.Basic
 
 /-!
 # Rung 1: the pure-saddle test
-
 This module proves the pure-strategy shortcut that every solver runs before
 the equalizer recurrence or the LP.
-
-Conventions.
-
-* Rows are Dropper seconds, columns are Checker seconds, both `0`-based. The
-  row player maximizes, as in `Formal.MatrixGame`.
-* `rowMin M d = min_c M[d, c]` and `colMax M c = max_d M[d, c]`.
-  `pureMaximin M = max_d rowMin M d` and `pureMinimax M = min_c colMax M c`.
-  These are defined over any linear order `α`. A linear order models finite
-  IEEE doubles under `fmin`/`fmax`, `np.minimum`, and `llvm.minnum`: those
-  operations select one of their arguments. The model identifies `+0` and
-  `-0` and excludes NaN; the solvers reject nonfinite inputs first.
-* `toeplitzL n s f` is `Formal.Toeplitz.toeplitz` over a linear order:
-  `M[d, c] = s (c - d)` for `d ≤ c`, else `f`. Over `ℝ` the two are equal by
-  `rfl`. A stage with `N = n + 1` actions uses `toeplitzL (n + 1)`; the
-  solvers have `N = 60`, so `n = 59`.
-* `prefixMin s j` and `prefixMax s j` are the running minimum and maximum of
-  `s 0, …, s j`, as the C++ scan and the NumPy `accumulate` build them.
-
-Main results.
-
-* `rowMin_toeplitzL`, `colMax_toeplitzL`: the `O(60)` prefix-scan formulas
-  (`row_min[d] = prefix_min[59-d]`, with `f` when `d > 0`;
-  `col_max[c] = prefix_max[c]`, with `f` when `c + 1 < 60`).
-* `pureMaximin_toeplitzL`, `pureMinimax_toeplitzL`: the closed forms
-  `max(lo, min(f, s0))` and `min(hi, max(f, s0))`.
-* `pureMaximin_le_value`, `value_le_pureMinimax`, `pure_midpoint_error`:
-  soundness of accepting the midpoint when the pure gap is at most `ε`.
-* `scanMax_spec`, `cpp_scan_drop`, `cpp_scan_check`: the strict-comparison
-  scan returns the lowest maximizing row and minimizing column.
-* `fdot_single`, `cpp_certify_onehot`: under a rounding model where rounding
-  fixes representable numbers, the one-hot certificate recomputes the scan
-  bounds exactly.
-* `foldl_max_perm`, `foldl_min_perm`: min and max folds do not depend on order.
-* `rustPureSaddle_isSome_iff`, `pythonPureSaddle_eq_rust`,
-  `rustPureSaddle_error`, `nearPennies_counterexample`: the abstract solver's
-  `1e-12` near-saddle search, its `2 τ` value error, and a near-saddle that
-  it accepts although the matrix has no exact pure saddle.
-* `window_pureMaximin`, `window_pureMinimax`, `leap_rust_eq_python`,
-  `window_rung0_error`: the STL leap-window lift. The lifted bounds are the
-  pure bounds of the 61-row window matrix, and the Python and leap-kernel
-  rung-0 stores agree on the Toeplitz closed forms.
-* `constant_stage_value`, `linspace_stage_value`,
-  `rowMin_injective_counterexample`: the `dth_compact` tests and a
-  counterexample to the "one of four numbers" step of `architecture.md`.
 
 Floating point. Min and max are modelled over a linear order and are exact.
 The gap subtraction and the midpoint use the abstract rounding model

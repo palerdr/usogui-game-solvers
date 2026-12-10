@@ -146,7 +146,6 @@ pub fn run(
             .enumerate()
             .filter(|&(_, n)| n > 0)
             .collect();
-        // Sequences sample side by side in chunks; the counts are added in sequence order.
         for chunk in jobs.chunks(1024) {
             let sampled: Vec<_> = chunk
                 .par_iter()

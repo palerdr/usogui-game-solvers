@@ -3,26 +3,12 @@ import Formal.MatrixGame.Basic
 /-!
 # Pure Drop the Handkerchief: rules, potential, and backward induction
 
-This module states the frozen pure-DTH rules of `AGENTS.md`,
-`docs/REVIVAL_MODEL.md`, and `paper/dth_exact_solution.tex` §1–§4, and
-mirrors `src/dth_compact/main.py` (`survives_injection`, `build_table`,
-`class_values`, `full_matrix`).
-
 * A profile is a player's squandered time `s ∈ 0..299` and total time dead
   `t ∈ ℕ`. ST at 300 or more is death, so a live profile carries `s < 300`.
 * A state lists the Checker first: `x = (c, d)`.
 * Actions are literal seconds `1..60`. We index them by `Fin 60`: index `i`
   is second `i + 1`. Row `d` is the Dropper's second, column `c` the
   Checker's. For `d ≤ c` the check succeeds with lag `c - d + 1`.
-* `V x` is the current Dropper's win probability minus loss probability.
-  The payoff matrix of a state reads `S ℓ = 1` when the Checker's ST reaches
-  300, `S ℓ = -V(x_ℓ)` otherwise, and `F = 1` for a fatal failed check,
-  `F = 1 - p - p V(x_f)` otherwise.
-
-`V` is defined by well-founded recursion on the potential
-`Φ = s_c + s_d + ρ_c + ρ_d`, which every live transition strictly increases
-(`phi_lt_successChild`, `phi_lt_failChild`) and which never exceeds 1200
-(`phi_le`).
 -/
 
 open Finset Matrix
