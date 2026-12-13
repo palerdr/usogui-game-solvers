@@ -1,0 +1,29 @@
+start position: WIN for the first player, depth 24
+  WIN   2940 positions
+  DRAW    39 positions
+  LOSS  1085 positions
+positions: 29282 raw, 4064 reachable (7.2x)
+  P0 [1/5 1/5] vs [1/5 1/5]: touches 1/5 with 1/5
+  P1 [1/5 2/5] vs [1/5 1/5]: touches 1/5 with 1/5
+  P0 [1/5 2/5] vs [1/5 2/5]: cuts 1/5
+  P0 [1/4 2/5] vs [1/5 2/5]: touches 2/5 with 2/5
+  P1 [1/5 4/5] vs [1/4 2/5]: cuts 1/5
+  P1 [1/4 4/5] vs [1/4 2/5]: cuts 1/4
+  P1 [1/3 4/5] vs [1/4 2/5]: cuts 1/3
+  P1 [1/2 4/5] vs [1/4 2/5]: touches 1/4 with 1/2
+  P0 [2/4 2/5] vs [1/2 4/5]: cuts 2/4
+  P0 [2/3 2/5] vs [1/2 4/5]: cuts 2/3
+  P0 [dead 2/5] vs [1/2 4/5]: touches 1/2 with 2/5
+  P1 [1/2 4/5] vs [dead 2/5]: touches 2/5 with 1/2
+  P0 [dead 3/5] vs [1/2 4/5]: cuts 3/5
+  P0 [dead 3/4] vs [1/2 4/5]: touches 1/2 with 3/4
+  P1 [dead 4/5] vs [dead 3/4]: touches 3/4 with 4/5
+  P0 [dead 3/4] vs [dead 4/5]: touches 4/5 with 3/4
+  P1 [dead 2/5] vs [dead 3/4]: touches 3/4 with 2/5
+  P0 [dead 1/4] vs [dead 2/5]: cuts 1/4
+  P0 [dead 1/3] vs [dead 2/5]: touches 2/5 with 1/3
+  P1 [dead 3/5] vs [dead 1/3]: touches 1/3 with 3/5
+  P0 [dead 1/3] vs [dead 3/5]: cuts 1/3
+  P0 [dead 1/2] vs [dead 3/5]: touches 3/5 with 1/2
+  P1 [dead 4/5] vs [dead 1/2]: touches 1/2 with 4/5
+  P0 [dead 1/2] vs [dead 4/5]: touches 4/5 with 1/2

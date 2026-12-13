@@ -5,7 +5,7 @@
 Solvers for four games from Toshio Sako's *Usogui*: Surpassing the Leader, Tower of Karma, Air
 Poker and Hand Chopper. Each Rust crate in `crates/` holds one solver and its certificate, ported
 from the Python reference and checked against it. `games/` holds the earlier work on each game
-with its history. Hand Chopper is solved in Python alone and has no crate.
+with its history.
 
 | Path | Languages | Content |
 | --- | --- | --- |
@@ -23,6 +23,7 @@ Each directory in `games/` has its own README, environment and tests.
 | `stl-leap` | Surpassing the Leader, public leap game | The clock-aware game on top of the DTH table: 2,243 keys, 9.45 billion reachable states |
 | `tok` | Tower of Karma (D_K) | The bead-guessing game by CFR+ or a sequence-form LP on public-tree arrays, certified by best responses through the rules engine |
 | `ap` | Air Poker | The public-state robust backward induction: an exact round-1 kernel, a sampled kernel with time-uniform confidence boxes, and a certified root interval |
+| `hand-chopper` | Hand Chopper | The retrograde solve of all 4,064 reachable positions, and a checker that certifies every label against the rules |
 
 Headline results of the Rust builds on an Apple M5 Pro (15 cores):
 
@@ -32,6 +33,7 @@ Headline results of the Rust builds on an Apple M5 Pro (15 cores):
 | `stl-leap` | 0.037175 (Hal wins 51.86%) | 35.5 billion states to 9.45 billion reachable (26.6%) | per key 1.3-2x faster; full audit 67 s vs 147 s |
 | `tok` | D_3 in [-0.0590926489, -0.0590917258] | 66,430,111 tree nodes to 3,175,048 information sets | certificate 2-3 s vs 76 s; CFR+ iteration 57 ms vs 0.47 s |
 | `ap` | Team 0 in [-0.98425, 0.30460] after one allocation round | 5.2e10 hand pairs to 21,904,800 kernel entries | exact kernel 2.3 s vs 46 s; solve 9 min vs 73 min |
+| `hand-chopper` | A first-player win in 24 moves (4,064 labels certified) | 29,282 raw positions to 4,064 reachable (7.2x) | solve 3 ms vs 63 ms |
 
 ## How to run
 
@@ -60,6 +62,8 @@ cargo run --release -p tok -- solve-cfr 3
 cargo run --release -p tok -- certify 3 cfr
 cargo run --release -p ap -- exact
 cargo run --release -p ap -- allocate
+cargo run --release -p hand-chopper -- solve
+cargo run --release -p hand-chopper -- check
 ```
 
 Every binary prints its flags with `--help`.
@@ -87,9 +91,9 @@ One Cargo workspace owns the lints (`clippy::all` and `unsafe_code = "deny"`),
 the dependency versions and the toolchain. `CLAUDE.md` states the coding rules.
 
 Each crate proves parity with its Python reference through golden fixtures in
-`crates/<crate>/tests/data/`, whose `README.md` names the source commit and the generator
-command. The references are stl `55e342e`, TOK `f185b24` and AP `cadd581`. Each commit is in
-this repository's history, imported under `games/`.
+`crates/<crate>/tests/data/`, whose `README.md` names the source commit and the generator command.
+The references are stl `55e342e`, TOK `f185b24`, AP `cadd581` and Hand Chopper `8877081`. Each
+commit is in this repository's history, imported under `games/`.
 
 - `stl-dth` writes a table byte-identical to the numba build. It follows the numba kernel's
   operation order and its `min`/`max` tie rule, so signed zeros match.
@@ -102,6 +106,9 @@ this repository's history, imported under `games/`.
 - `ap` reproduces the sampler streams, the DP counts and the exact kernel bit for bit. Its
   confidence bounds use `libm`'s `lgamma` (std's is unstable) and differ from Python's Apple
   `lgamma` by at most 4.8e-12 at n = 3e8.
+- `hand-chopper` matches the Python solver on every position: the same 4,064 positions in the
+  same order, with the same moves, results and depths. Its `solve` report equals the Python
+  report apart from the wall time.
 
 The port dropped code that the solvers do not need: the stl referee, Hal and server; the leap
 warm-start, edge-move and support-seed paths that the full build never enables; TOK's object
@@ -113,7 +120,7 @@ Dependencies: `clap`, `highs`, `memmap2`, `rayon`, `serde`, `serde_json`, `libm`
 
 ## Status
 
-All four Rust solvers are ported and pass their parity tests.
+All five Rust solvers are ported and pass their parity tests.
 
 - No full leap rebuild has run in Rust. The audit and the key re-sweeps cover it.
 - The TOK D_3 LP (about 31 million rows) has not been solved in Python or Rust.

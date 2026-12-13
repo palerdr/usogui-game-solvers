@@ -62,6 +62,8 @@ jobs:
       - run: uv run ruff format --check
       - run: uv run pytest -q
       - run: uv run python -m hand_chopper check
+      - run: uv run python ../../crates/hand-chopper/tests/data/generate.py
+      - run: git diff --exit-code -- ../../crates/hand-chopper/tests/data
 
   stl-python:
     name: stl python (${{ matrix.shard }})

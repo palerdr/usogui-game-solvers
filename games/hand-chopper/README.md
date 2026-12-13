@@ -99,4 +99,5 @@ The game is solved and certified under `RULES.md`.
 
 - The finger cut and the match position come from fan recaps of volume 36. The chapter pages
   are not in this repository. `RULES.md` lists the recaps.
-- No Rust crate exists for this game. The Python solve takes about 70 ms.
+- The Rust port is `crates/hand-chopper`. Its tests compare every position, move, result and
+  depth with this solver. One solve takes about 3 ms in Rust.
